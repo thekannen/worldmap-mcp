@@ -1,0 +1,27 @@
+name: Dependency security
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install the package and the vulnerability checker
+        # The runner's Python ships its own setuptools, which is not one of
+        # this project's dependencies; keep it current so the check reports
+        # on what the project actually installs.
+        run: python -m pip install --upgrade -e ./server pip_audit "setuptools>=83"
+      - name: Check installed dependencies for known vulnerabilities
+        run: python -m pip_audit --local --skip-editable

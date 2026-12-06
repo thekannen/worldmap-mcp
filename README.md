@@ -1,51 +1,124 @@
-# Worldmap MCP
+# Worldmap MCP: an MCP server for Wonderdraft
 
-An MCP server for Wonderdraft. It lets an AI assistant such as Claude drive a
-**running Wonderdraft** on your own computer: place symbols, sketch land,
-draw paths and rivers, add labels, style and export maps.
+Build fantasy world maps by asking. Worldmap MCP lets your AI assistant
+(Claude Desktop, Claude Code, Codex or any other MCP client) work in the
+**Wonderdraft map you have open**: sketch continents and coastlines, raise
+mountain ranges, carve rivers, plant forests, place towns, draw borders,
+name it all and export the finished map, using Wonderdraft's own tools and
+assets.
 
-**Unofficial and free.** Worldmap MCP is an independent project. It is not
-made, sponsored or endorsed by Megasploot or Tailwind Games, LLC, and it
-includes no Wonderdraft software, maps or art: you need your own copy of
-Wonderdraft. "Wonderdraft" is a trademark of Tailwind Games, LLC, used here
-only to say what this tool works with.
+**Documentation: [knownframe.com/worldmap-mcp/docs](https://knownframe.com/worldmap-mcp/docs/)** ·
+**Downloads: [Releases](https://github.com/thekannen/worldmap-mcp/releases)** ·
+Free and unofficial ([details](#affiliation-and-legal))
 
-## How it works
+[![thekannen/worldmap-mcp MCP server](https://glama.ai/mcp/servers/thekannen/worldmap-mcp/badges/score.svg)](https://glama.ai/mcp/servers/thekannen/worldmap-mcp)
 
-A small bridge script loads into Wonderdraft as an ordinary mod of
-Cartouche, the mod loader for Wonderdraft. The MCP server talks to it and
-exposes map tools to your AI client.
+## Quick start
 
-In Wonderdraft, the bridge adds a **Worldmap MCP** panel to Cartouche's mod
-dock and its **Mods** menu: what the assistant last did, **Pause AI edits**,
-**Undo the assistant's last step**, how many screenshots to keep, a verbose
-log switch and a button that opens the screenshots folder.
+You need **Wonderdraft 1.1.8.2** with **[Cartouche](https://github.com/thekannen/cartouche)**,
+the mod loader for Wonderdraft, installed for it, and an AI app that runs
+local MCP servers, on the same Windows computer.
 
-## What it touches
+```text
+uv tool install worldmap-mcp
+worldmap-mcp install
+worldmap-mcp register claude-code
+```
 
-- **Network:** the bridge listens on 127.0.0.1 only (your own computer, port
-  8797 by default) and answers only requests signed with a per-install
-  token. It makes no outgoing connections and sends no telemetry.
-- **Files:** it writes only to `%USERPROFILE%\.worldmap-mcp`: the token
-  (`bridge_token`), its log (`bridge_log.txt`), screenshots and other images
-  it makes for the assistant (`captures\`, the oldest pruned) and the panel's settings
-  (`bridge_settings.cfg`). Cartouche keeps the panel's own remembered
-  values in its data folder for the mod. Maps are saved or exported only
-  where the assistant is told to, and an existing file is not replaced
-  unless you allow it.
+`install` adds the bridge to Cartouche as an ordinary mod (close Wonderdraft
+first). `register` also takes `codex`. Then start Wonderdraft, open a map and
+ask your assistant to build something. No uv? Download the Windows program or
+the Claude desktop extension from [Releases](https://github.com/thekannen/worldmap-mcp/releases);
+see [Get started](https://knownframe.com/worldmap-mcp/docs/get-started/).
 
-It also serves map-making procedures (`get_skill`): planning a map, coasts
-and islands, ranges, rivers and forests, towns and borders, labels,
-finishing, and judging the result against a rubric. Their rules come from
-public-domain atlas plates and charts, drafting manuals and measurements of
-real geography.
+## What you can ask for
 
-## Install
+- *"Make a 4000×3000 map of a cold northern kingdom: a long rugged coast to
+  the west, a mountain spine down the middle, and three river valleys."*
+- *"Add a chain of islands off the southern cape, biggest first, trailing
+  east."*
+- *"Place a capital where the two rivers meet, four towns along the coast
+  road, and label everything."*
+- *"Draw the borders of three rival duchies, then check the labels for
+  overlaps and fix them."*
+- *"Finish it: frame, title, compass rose, scale bar. Export a PNG and a VTT
+  file."*
 
-See [packaging/INSTALL.txt](packaging/INSTALL.txt): install Cartouche, then
-`worldmap-mcp install`.
+Your assistant reads the map back as it works (land, symbols, labels,
+paths), checks its own result and fixes what fails, and you can undo any
+step in Wonderdraft as usual.
 
-## Develop
+## What it does
+
+- **Land:** sketch, import or generate landmasses; natural, broken
+  coastlines; islands, bays, lakes and sea level; ground and water colour.
+- **Terrain:** mountain ranges, hills and forests scattered along the land;
+  meandering rivers carved from source to coast or lake.
+- **Settlements and borders:** cities, towns and roads; regions and
+  territories with borders.
+- **Labels:** names for seas, regions, ranges and towns, placed and checked
+  for collisions; a name generator.
+- **Finishing:** frames, grids, scale bars, compass roses, title boxes, map
+  style and themes; PNG export and detail maps of a region.
+- **Map-making procedures:** built-in guides for planning a map, coasts,
+  terrain, settlements, labels and finishing, drawn from public-domain atlas
+  plates, drafting manuals and real geography. They ship inside the mod, so
+  they update when Cartouche updates it.
+
+It does **not** generate art: every symbol, texture and frame comes from
+your own Wonderdraft and the asset packs you have.
+
+## Works with other Cartouche mods
+
+Optional. When these mods are loaded, your assistant uses them too.
+
+| Mod | What your assistant does with it |
+|---|---|
+| [UVTT Export](https://github.com/thekannen/uvtt-export) | Exports the map as a Universal VTT file (`.dd2vtt`) for virtual tabletops. |
+| [Advanced Layers](https://github.com/thekannen/advanced-layers) | Puts roads and rivers on symbol layers, so hiding a layer hides its paths too, and applies, saves, renames and deletes your layer presets. |
+
+## Inside Wonderdraft
+
+The bridge adds a **Worldmap MCP** panel to Cartouche's mod dock and its
+**Mods** menu: what the assistant last did, **Pause AI edits**, **Undo the
+assistant's last step**, how many screenshots to keep, and a verbose log.
+
+## Privacy and safety
+
+- **Local only.** The bridge listens on 127.0.0.1 (port 8797 by default) and
+  answers only requests signed with a per-install token. No outgoing
+  connections, no telemetry.
+- **Your files.** It writes only to `%USERPROFILE%\.worldmap-mcp` (token,
+  log, screenshots, panel settings). Maps are saved or exported only where
+  you ask, and an existing file is never replaced unless you allow it.
+- **Try it on a copy.** Work on a map you can afford to lose until you know
+  how it behaves.
+
+## FAQ
+
+**Does it make AI art?** No. It drives Wonderdraft's own tools with the
+assets you already have.
+
+**Do I need to own Wonderdraft?** Yes. Worldmap MCP includes no Wonderdraft
+software, maps or art. Please buy Wonderdraft and support the artists whose
+asset packs you use.
+
+**Which AI apps work?** Any app that runs local MCP servers: Claude Desktop,
+Claude Code and Codex are set up by `register` or the desktop extension.
+
+**Mac or Linux?** Cartouche runs on Windows and Linux; Worldmap MCP is tested
+on Windows.
+
+## Documentation
+
+- [Get started](https://knownframe.com/worldmap-mcp/docs/get-started/) ·
+  [Example prompts](https://knownframe.com/worldmap-mcp/docs/example-prompts/) ·
+  [Tool reference](https://knownframe.com/worldmap-mcp/docs/tools/)
+- [Troubleshooting](https://knownframe.com/worldmap-mcp/docs/troubleshooting/) ·
+  [Privacy](https://knownframe.com/worldmap-mcp/docs/privacy/)
+- Install details: [packaging/INSTALL.txt](packaging/INSTALL.txt)
+
+For contributors: read [AGENTS.md](AGENTS.md), then
 
 ```text
 cd server
@@ -53,8 +126,19 @@ uv sync
 uv run python tools/gate.py
 ```
 
-Read [AGENTS.md](AGENTS.md) before changing code.
+[Changelog](CHANGELOG.md).
 
-## License
+## Glama listing
+
+Worldmap MCP is listed on [Glama](https://glama.ai/mcp/servers/thekannen/worldmap-mcp),
+where you can browse its tools and its quality score before installing.
+
+## Affiliation and legal
+
+Worldmap MCP is an independent, unofficial project and is **not** made,
+sponsored or endorsed by Megasploot or Tailwind Games, LLC. It includes no
+Wonderdraft software, maps or art: you need your own copy of Wonderdraft.
+"Wonderdraft" is a trademark of Tailwind Games, LLC, used here only to say
+what this tool works with.
 
 MIT; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

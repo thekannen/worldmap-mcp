@@ -1,0 +1,270 @@
+name: Build release packages
+
+# Builds every download of a release on Windows, checks them, and drafts the
+# GitHub release on a version tag. PyPI gets the wheel and the source archive
+# only after the release is published. See docs/releases.md.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Require the release repository
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: test "$GH_REPO" = "thekannen/worldmap-mcp"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Check package version and tag
+        id: version
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            python tools/release.py check --tag "$REF_NAME"
+          else
+            python tools/release.py check
+          fi
+          python -c 'import os,tomllib; v=tomllib.load(open("server/pyproject.toml","rb"))["project"]["version"]; open(os.environ["GITHUB_OUTPUT"],"a").write(f"version={v}\n")'
+      # The gate tests the runtime versions a release ships. Without hashes:
+      # pip cannot hash-check an editable install or the unlisted dev tools.
+      - name: Install test dependencies
+        run: |
+          python tools/release.py version-constraints --out "$RUNNER_TEMP/runtime-versions.txt"
+          python -m pip install -c "$RUNNER_TEMP/runtime-versions.txt" -e ./server "pytest>=8.0" "ruff>=0.6"
+      - name: Offline gate
+        working-directory: server
+        run: python tools/gate.py
+      - name: Release tooling checks
+        run: |
+          python -m ruff check --config server/pyproject.toml tools/release.py tools/collect_release.py
+          python -m ruff format --check --config server/pyproject.toml tools/release.py tools/collect_release.py
+
+  build:
+    needs: validate
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      # Wheel, source archive, mod ZIP and its mod.json, the companion and the
+      # Claude desktop bundle, each smoke-tested. A tagged build must ship the
+      # pinned launcher; a manual run may build without one, to produce the
+      # first launcher of a new generation.
+      - name: Build and smoke-test the release packages
+        shell: bash
+        env:
+          LAUNCHER_PIN: ${{ github.ref_type == 'tag' && '--require-pinned-launcher' || '' }}
+        run: python tools/release.py build --out dist/release --companion --mcpb --launcher-candidate dist/launcher $LAUNCHER_PIN
+      - name: Smoke-test the companion and the bundle as downloaded
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          python tools/release.py smoke "dist/release/worldmap-mcp-companion-${PACKAGE_VERSION}-windows-x64.zip"
+          python tools/release.py smoke "dist/release/worldmap-mcp-${PACKAGE_VERSION}.mcpb"
+      # The freshly built launcher, whether or not it shipped: a new
+      # generation is published from this. See docs/releases.md.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-launcher-candidate
+          path: dist/launcher/*
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  assemble:
+    needs: [validate, build]
+    runs-on: ubuntu-22.04
+    outputs:
+      wheel_sha256: ${{ steps.assemble.outputs.wheel_sha256 }}
+      sdist_sha256: ${{ steps.assemble.outputs.sdist_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          path: artifacts/windows-x64
+      # Exactly the named downloads, with a fresh SHA256SUMS. A tag's release
+      # notes come from its dated CHANGELOG section; a manual run has none.
+      - name: Assemble exact assets and checksums
+        id: assemble
+        env:
+          PACKAGE_VERSION: ${{ needs.validate.outputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            python tools/collect_release.py artifacts release --version "$PACKAGE_VERSION" --changelog CHANGELOG.md --summary-out notes/summary.md
+          else
+            python tools/collect_release.py artifacts release --version "$PACKAGE_VERSION"
+          fi
+          cd release
+          echo "wheel_sha256=$(sha256sum "worldmap_mcp-$PACKAGE_VERSION-py3-none-any.whl" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sdist_sha256=$(sha256sum "worldmap_mcp-$PACKAGE_VERSION.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+      # The "What's new" for the release page, kept apart from the downloads.
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: notes/summary.md
+          if-no-files-found: error
+          retention-days: 14
+
+  draft:
+    needs: [validate, assemble]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'thekannen/worldmap-mcp'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: notes
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          test "$GH_REPO" = "thekannen/worldmap-mcp"
+          cp notes/summary.md notes.md
+          cat >> notes.md <<'NOTES'
+
+          ## Install or update
+
+          You need your own copy of Wonderdraft 1.1.8.2 on Windows, with
+          [Cartouche](https://github.com/thekannen/cartouche), the mod loader
+          for Wonderdraft. Pick one way to connect your AI app:
+
+          - **With uv:** `uv tool install worldmap-mcp` (on PyPI shortly after
+            this release), then `worldmap-mcp install` with Wonderdraft closed,
+            and `worldmap-mcp register claude-code` (or `codex`).
+          - **Without Python:** unpack `worldmap-mcp-companion-<version>-windows-x64.zip`
+            where you keep programs, then run **Install the bridge** and
+            **Connect Claude Code** (or **Connect Codex**) in its folder.
+          - **Claude desktop app:** open `worldmap-mcp-<version>.mcpb`, then
+            install the mod with Cartouche's **Install Mod...** from
+            `worldmap-mcp-<version>.zip` or this release's `mod.json` link.
+
+          `INSTALL.txt` in the companion has the details. See
+          [CHANGELOG.md](https://github.com/thekannen/worldmap-mcp/blob/main/CHANGELOG.md)
+          for what changed.
+
+          SHA256SUMS covers every download. The Windows companion, in its ZIP
+          and in the `.mcpb`, is unsigned; its launcher is the same file in
+          every release. Worldmap MCP is unofficial and free, and includes no
+          Wonderdraft software or art.
+          NOTES
+          gh release create "$RELEASE_TAG" release/* --repo "$GH_REPO" --verify-tag --draft --title "$RELEASE_TAG" --notes-file notes.md
+
+  # PyPI never takes a version twice, so it gets only what a PUBLISHED GitHub
+  # release holds. On the tag push the release is still a draft, so this job
+  # fails and `pypi` is skipped. Once the release is published, use "Re-run
+  # failed jobs" and approve the `pypi` environment. See docs/releases.md.
+  published:
+    needs: [validate, draft]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'thekannen/worldmap-mcp'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Require the GitHub release to be published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          test "$GH_REPO" = "thekannen/worldmap-mcp"
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json isDraft --jq .isDraft)" != false ]; then
+            echo "::error::publish the GitHub release first, then re-run the failed jobs"
+            exit 1
+          fi
+
+  # Trusted publishing: PyPI trusts this workflow and its `pypi` environment,
+  # so no token is stored. It uploads the exact wheel and source archive the
+  # release holds, after checking them against the release's SHA256SUMS and
+  # against the files this run built and tested.
+  pypi:
+    needs: [validate, assemble, published]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'thekannen/worldmap-mcp'
+    runs-on: ubuntu-22.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/worldmap-mcp/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Take the Python packages from the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          PACKAGE_VERSION: ${{ needs.validate.outputs.version }}
+          WHEEL_SHA256: ${{ needs.assemble.outputs.wheel_sha256 }}
+          SDIST_SHA256: ${{ needs.assemble.outputs.sdist_sha256 }}
+        run: |
+          test "$GH_REPO" = "thekannen/worldmap-mcp"
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json isDraft --jq .isDraft)" != false ]; then
+            echo "::error::publish the GitHub release first, then re-run the failed jobs"
+            exit 1
+          fi
+          wheel="worldmap_mcp-$PACKAGE_VERSION-py3-none-any.whl"
+          sdist="worldmap_mcp-$PACKAGE_VERSION.tar.gz"
+          gh release download "$RELEASE_TAG" --repo "$GH_REPO" --dir assets --pattern "$wheel" --pattern "$sdist" --pattern SHA256SUMS
+          for name in "$wheel" "$sdist"; do
+            # Its own step: a missing line must fail, not leave nothing to check.
+            line="$(grep -F "  $name" assets/SHA256SUMS)"
+            (cd assets && sha256sum --check --strict - <<<"$line")
+          done
+          # And the very files this run built and tested, not ones swapped in since.
+          test -n "$WHEEL_SHA256" && test -n "$SDIST_SHA256"
+          (cd assets && sha256sum --check --strict - <<<"$WHEEL_SHA256  $wheel")
+          (cd assets && sha256sum --check --strict - <<<"$SDIST_SHA256  $sdist")
+          mkdir dist
+          mv "assets/$wheel" "assets/$sdist" dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist

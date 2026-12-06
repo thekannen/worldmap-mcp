@@ -7,5 +7,7 @@
   "icon": "icon.png",
   "supported_wonderdraft": [
     "1.1.8.2"
-  ]
+  ],
+  "repo": "thekannen/worldmap-mcp",
+  "docs": "https://github.com/thekannen/worldmap-mcp#readme"
 }

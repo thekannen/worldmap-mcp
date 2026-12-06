@@ -1,14 +1,19 @@
-"""Draw the Worldmap MCP mod icon, bridge/icon.png (64x64 RGBA).
+"""Draw the Worldmap MCP icons: the mod's bridge/icon.png (64x64 RGBA), the
+Windows companion's packaging/icon.ico and the Claude desktop bundle's
+packaging/icon.png (256x256).
 
 Our own mark, nothing of Wonderdraft's: a deep blue tile with a parchment
 globe, its graticule, and a gold compass needle across it. Pure Python
-(zlib only), 4x4 supersampled, so the file is the same on every machine.
-Run: python tools/make_icon.py [--out PATH]
+(zlib only), 4x4 supersampled, so the files are the same on every machine.
+Every size is drawn from the same 64-unit design.
+Run: python tools/make_icon.py          # writes all three
+     python tools/make_icon.py --out PATH   # only the mod icon, to PATH
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import math
 import struct
 import zlib
@@ -16,6 +21,9 @@ from pathlib import Path
 
 SIZE = 64
 SUPER = 4
+# The .ico holds each size Windows asks for, as PNG images.
+ICO_SIZES = (16, 24, 32, 48, 64, 256)
+BUNDLE_SIZE = 256
 TILE = (24, 48, 74)
 GLOBE = (233, 221, 186)
 LINES = (120, 150, 160)
@@ -82,15 +90,20 @@ def _sample(x: float, y: float) -> tuple[int, int, int, int]:
     return (*TILE, 255)
 
 
-def render() -> bytes:
+@functools.cache
+def render(size: int = SIZE) -> bytes:
+    """The icon as a size x size PNG."""
+    scale = SIZE / size
     rows = []
-    for py in range(SIZE):
+    for py in range(size):
         row = bytearray([0])
-        for px in range(SIZE):
+        for px in range(size):
             acc = [0, 0, 0, 0]
             for sy in range(SUPER):
                 for sx in range(SUPER):
-                    r, g, b, a = _sample(px + (sx + 0.5) / SUPER, py + (sy + 0.5) / SUPER)
+                    r, g, b, a = _sample(
+                        (px + (sx + 0.5) / SUPER) * scale, (py + (sy + 0.5) / SUPER) * scale
+                    )
                     acc[0] += r * a
                     acc[1] += g * a
                     acc[2] += b * a
@@ -109,7 +122,7 @@ def render() -> bytes:
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
-    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
@@ -118,13 +131,34 @@ def render() -> bytes:
     )
 
 
+def render_ico() -> bytes:
+    """A Windows .ico of PNG images, one per ICO_SIZES entry (0 means 256)."""
+    images = [render(size) for size in ICO_SIZES]
+    header = struct.pack("<HHH", 0, 1, len(images))
+    offset = len(header) + 16 * len(images)
+    entries = b""
+    for size, image in zip(ICO_SIZES, images, strict=True):
+        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(image), offset)
+        offset += len(image)
+    return header + entries + b"".join(images)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    default = Path(__file__).resolve().parents[1] / "bridge" / "icon.png"
-    parser.add_argument("--out", type=Path, default=default)
+    root = Path(__file__).resolve().parents[1]
+    parser.add_argument("--out", type=Path, help="write only the mod icon, here")
     args = parser.parse_args(argv)
-    args.out.write_bytes(render())
-    print(f"wrote {args.out}")
+    if args.out is not None:
+        outputs = {args.out: render()}
+    else:
+        outputs = {
+            root / "bridge" / "icon.png": render(),
+            root / "packaging" / "icon.ico": render_ico(),
+            root / "packaging" / "icon.png": render(BUNDLE_SIZE),
+        }
+    for path, data in outputs.items():
+        path.write_bytes(data)
+        print(f"wrote {path}")
     return 0
 
 

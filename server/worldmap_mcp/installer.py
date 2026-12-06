@@ -34,7 +34,7 @@ OLD_OVERRIDE_MARKER = "; written by worldmap-mcp"
 DEV_FLAG_FILE = "dev_probes"
 CARTOUCHE_STATE_ENV = "CARTOUCHE_STATE_DIR"
 CARTOUCHE_EXE = "cartouche.exe" if sys.platform.startswith("win") else "cartouche"
-# An installed wheel carries the bridge here (pyproject.toml force-include);
+# An installed wheel carries the bridge here (hatch_build.py packs it);
 # a source checkout uses the repository's copy.
 PACKAGED_BRIDGE = Path(__file__).resolve().parent / "bridge_payload" / BRIDGE_FILE
 REPO_BRIDGE = Path(__file__).resolve().parents[2] / "bridge" / BRIDGE_FILE

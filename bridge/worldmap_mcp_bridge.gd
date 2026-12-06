@@ -1737,8 +1737,7 @@ func _cmd_draw_path(g, canvas, req):
 	var style = _dget(req, "style", "path_blended")
 	if typeof(style) != TYPE_STRING:
 		return _err("style must be a string; see list_path_styles")
-	if not style.begins_with("res://"):
-		style = "res://textures/paths/" + style
+	style = _resolve_style(style, "res://textures/paths/", _path_styles(g))
 	if not _path_styles(g).has(style):
 		return _err("%s is not a path style; see list_path_styles" % style)
 	var width = _num_param(req, "width", _oget(tool_node, "start_size"))
@@ -3228,6 +3227,24 @@ const MIN_REGION_WIDTH = 2
 const MAX_REGION_WIDTH = 20
 const BORDER_STYLE_DIR = "res://textures/borders/"
 
+# A style as the caller named it: a full name (res:// built in, user:// from a
+# custom asset pack) is kept; a bare name is the built-in style of that name,
+# else the one custom style whose file has that name.
+func _resolve_style(style, builtin_dir, styles):
+	if style.find("://") != -1:
+		return style
+	if styles.has(builtin_dir + style):
+		return builtin_dir + style
+	var found = ""
+	for name in styles:
+		if str(name).get_file() == style:
+			if found != "":
+				return builtin_dir + style
+			found = str(name)
+	if found == "":
+		return builtin_dir + style
+	return found
+
 # Texture names (resource paths) in one of global's style lists.
 func _texture_names(list):
 	var out = []
@@ -3291,8 +3308,7 @@ func _cmd_add_territory(g, canvas, req):
 	var style = _dget(req, "style", "border_dash")
 	if typeof(style) != TYPE_STRING:
 		return _err("style must be a string; see list_styles")
-	if not style.begins_with("res://"):
-		style = BORDER_STYLE_DIR + style
+	style = _resolve_style(style, BORDER_STYLE_DIR, styles)
 	if not styles.has(style):
 		return _err("%s is not a border style; see list_styles" % style)
 	var width = _num_param(req, "width", _oget(layer, "width"))
@@ -6708,8 +6724,7 @@ func _cmd_edit_paths(g, canvas, req):
 		var style = _dget(req, "style", null)
 		if typeof(style) != TYPE_STRING:
 			return _err("style must be a string; see list_path_styles")
-		if not style.begins_with("res://"):
-			style = "res://textures/paths/" + style
+		style = _resolve_style(style, "res://textures/paths/", _path_styles(g))
 		if not _path_styles(g).has(style):
 			return _err("%s is not a path style; see list_path_styles" % style)
 		changes.append(["style", style])
@@ -7118,8 +7133,7 @@ func _cmd_edit_regions(g, canvas, req):
 		var style = _dget(req, "style", null)
 		if typeof(style) != TYPE_STRING:
 			return _err("style must be a string; see list_styles")
-		if not style.begins_with("res://"):
-			style = BORDER_STYLE_DIR + style
+		style = _resolve_style(style, BORDER_STYLE_DIR, _texture_names(_oget(g, "border_styles")))
 		if not _texture_names(_oget(g, "border_styles")).has(style):
 			return _err("%s is not a border style; see list_styles" % style)
 		changes["style"] = style

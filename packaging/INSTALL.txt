@@ -1,23 +1,44 @@
 worldmap-mcp
 
 Worldmap MCP is an unofficial, free MCP server for Wonderdraft. You need your
-own copy of Wonderdraft.
+own copy of Wonderdraft (1.1.8.2) on Windows, and Cartouche, the mod loader
+for Wonderdraft: install it, run its Install for your Wonderdraft folder and
+start Wonderdraft once.
 
-1. Install the package (Python 3.11 or newer, with uv):
+Pick one way to get the server.
+
+A. From PyPI, with uv (https://docs.astral.sh/uv/):
+     uv tool install worldmap-mcp
+   Update later with: uv tool upgrade worldmap-mcp
+
+B. The Windows companion, no Python needed: unpack
+   worldmap-mcp-companion-<version>-windows-x64.zip where you keep programs
+   and keep its folder together. Its worldmap-mcp.exe is the command below;
+   the shortcuts in the folder (Install the bridge, Connect Claude Code,
+   Connect Codex, Check connection) run the same commands with a click.
+
+C. The Claude desktop app: open worldmap-mcp-<version>.mcpb and install the
+   extension. Claude starts the server itself. Then install the mod with
+   Cartouche's Install Mod... (worldmap-mcp-<version>.zip, or the link to
+   the release's mod.json) and skip to step 3.
+
+D. From the wheel on the release page (Python 3.11 or newer, with uv):
      uv tool install --python 3.11 worldmap_mcp-<version>-py3-none-any.whl
 
-2. Register it with your MCP client, for example Claude Code:
-     worldmap-mcp register claude-code
+Then:
 
-3. Install Cartouche, the mod loader for Wonderdraft, run its Install for
-   your Wonderdraft folder and start Wonderdraft once. Then close Wonderdraft
-   and install the bridge as a Cartouche mod:
+1. Close Wonderdraft and install the bridge as a Cartouche mod:
      worldmap-mcp install
    (Or use Cartouche's Install Mod... with worldmap-mcp-<version>.zip, or
    unpack its worldmap-mcp folder into Cartouche's mods folder yourself.)
 
-4. Start Wonderdraft, open a map you can afford to lose, then check:
+2. Register the server with your MCP client, for example Claude Code:
+     worldmap-mcp register claude-code
+   (or codex).
+
+3. Start Wonderdraft, open a map you can afford to lose, then check:
      worldmap-mcp ping
+   (With the Claude desktop extension, ask Claude to ping Worldmap MCP.)
    The Worldmap MCP panel is in Cartouche's mod dock and its Mods menu.
 
 What it touches: the bridge listens on 127.0.0.1 only, with a per-install
@@ -30,3 +51,6 @@ To remove it with Cartouche (to the Recycle Bin; its data is kept):
      worldmap-mcp uninstall --remove
 After a Wonderdraft update, Cartouche switches mods off until they list the
 new version.
+
+The companion is unsigned. SHA256SUMS on the release page covers every
+download.

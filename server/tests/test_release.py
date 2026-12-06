@@ -209,12 +209,23 @@ def test_release_manifest_is_the_manifest_plus_download_and_sha256(tmp_path):
     assert b"\r" not in path.read_bytes()
 
 
-def test_release_manifest_without_a_download_url_says_so(tmp_path):
+def test_the_mod_manifest_names_its_repository_and_docs():
+    # Cartouche's manager links to both; the community list checks repo.
+    manifest = json.loads((REPO / "bridge" / "mod.json").read_text(encoding="utf-8"))
+    assert manifest["repo"] == "thekannen/worldmap-mcp"
+    assert manifest["docs"] == "https://github.com/thekannen/worldmap-mcp#readme"
+
+
+def test_release_manifest_downloads_from_the_repositorys_release_by_default(tmp_path):
+    # The tag is v<version> and the ZIP is attached to that release.
     archive = release.build_mod_zip(REPO, tmp_path)
+    version = release.check_versions(REPO)
     path, note = release.write_release_manifest(REPO, archive, None)
     written = json.loads(path.read_text(encoding="utf-8"))
-    assert "download" not in written and written["sha256"] == release.sha256(archive)
-    assert "--download-url" in note
+    assert written["download"] == (
+        f"https://github.com/thekannen/worldmap-mcp/releases/download/v{version}/{archive.name}"
+    )
+    assert written["sha256"] == release.sha256(archive) and note == ""
 
 
 @pytest.mark.parametrize(
@@ -232,7 +243,8 @@ def test_mod_zip_command_writes_the_release_manifest(tmp_path, capsys):
     written = json.loads((tmp_path / "mod.json").read_text(encoding="utf-8"))
     assert written["download"] == url
     assert release.main(["mod-zip", "--out", str(tmp_path / "bare")]) == 0
-    assert "--download-url" in capsys.readouterr().out
+    bare = json.loads((tmp_path / "bare" / "mod.json").read_text(encoding="utf-8"))
+    assert bare["download"].startswith("https://github.com/thekannen/worldmap-mcp/releases/")
 
 
 def test_expected_tools_match_the_server():
@@ -304,3 +316,402 @@ def test_check_listing_runs_cartouche_with_our_id(monkeypatch):
         release.check_listing("someone/worldmap-mcp", Path("cartouche.exe"))
     with pytest.raises(ValueError, match="owner/name"):
         release.check_listing("https://github.com/x/y", Path("cartouche.exe"))
+
+
+def _make_icon():
+    spec = importlib.util.spec_from_file_location("make_icon", REPO / "tools" / "make_icon.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _png_size(data: bytes) -> tuple[int, int]:
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def test_the_windows_icon_is_ours_and_in_step():
+    # The companion's .ico: our own mark at every size Windows asks for, each
+    # a PNG drawn by tools/make_icon.py.
+    make_icon = _make_icon()
+    data = (REPO / "packaging" / "icon.ico").read_bytes()
+    assert data == make_icon.render_ico(), "run tools/make_icon.py"
+    reserved, kind, count = int.from_bytes(data[0:2], "little"), data[2], data[4]
+    assert (reserved, kind, count) == (0, 1, len(make_icon.ICO_SIZES))
+    for index, size in enumerate(make_icon.ICO_SIZES):
+        entry = data[6 + 16 * index : 22 + 16 * index]
+        length = int.from_bytes(entry[8:12], "little")
+        offset = int.from_bytes(entry[12:16], "little")
+        assert entry[0] == size % 256 and entry[1] == size % 256
+        assert _png_size(data[offset : offset + length]) == (size, size)
+
+
+def test_the_bundle_icon_is_ours_and_in_step():
+    make_icon = _make_icon()
+    data = (REPO / "packaging" / "icon.png").read_bytes()
+    assert data == make_icon.render(make_icon.BUNDLE_SIZE), "run tools/make_icon.py"
+    assert _png_size(data) == (make_icon.BUNDLE_SIZE,) * 2
+
+
+def test_the_package_texts_are_copies_of_the_repositorys():
+    # License texts must sit beside pyproject.toml to be packaged.
+    for name in ("LICENSE", "NOTICE.md"):
+        assert (REPO / "server" / name).read_bytes() == (REPO / name).read_bytes(), name
+    assert (REPO / "server" / "README.md").is_file()
+
+
+def test_sdist_files_are_the_package_and_its_payload():
+    files = release.sdist_files(REPO)
+    assert {"PKG-INFO", "pyproject.toml", "hatch_build.py", "README.md", "LICENSE"} <= files
+    assert "NOTICE.md" in files
+    assert {f"worldmap_mcp/{n}" for n in release.SERVER_FILES} <= files
+    assert {release.WHEEL_BRIDGE, release.WHEEL_MOD, release.WHEEL_ICON} <= files
+    assert release.WHEEL_SKILLS + "skill-index.json" in files
+    assert not any(n.startswith(("tests/", "tools/")) or n == "uv.lock" for n in files)
+
+
+def _sdist(tmp_path: Path, names) -> Path:
+    import io
+    import tarfile
+
+    archive = tmp_path / "worldmap_mcp-0.2.0.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for name in sorted(names):
+            info = tarfile.TarInfo(f"worldmap_mcp-0.2.0/{name}")
+            info.size = 0
+            tar.addfile(info, io.BytesIO(b""))
+    return archive
+
+
+def test_check_sdist_accepts_exactly_the_allowlist(tmp_path):
+    release.check_sdist(REPO, _sdist(tmp_path, release.sdist_files(REPO)))
+
+
+def test_check_sdist_refuses_a_stray_or_missing_file(tmp_path):
+    names = release.sdist_files(REPO)
+    with pytest.raises(ValueError, match="uv.lock"):
+        release.check_sdist(REPO, _sdist(tmp_path, names | {"uv.lock"}))
+    with pytest.raises(ValueError, match="hatch_build.py"):
+        release.check_sdist(REPO, _sdist(tmp_path, names - {"hatch_build.py"}))
+
+
+def test_the_sdist_is_limited_in_pyproject():
+    import tomllib
+
+    project = tomllib.loads((REPO / "server" / "pyproject.toml").read_text(encoding="utf-8"))
+    hatch = project["tool"]["hatch"]["build"]
+    assert hatch["targets"]["sdist"]["only-include"] == ["worldmap_mcp", "hatch_build.py"]
+    assert hatch["hooks"]["custom"]["path"] == "hatch_build.py"
+    assert project["project"]["license-files"] == ["LICENSE", "NOTICE.md"]
+    assert project["project"]["readme"] == "README.md"
+
+
+def _locked_versions(text: str) -> dict[str, str]:
+    import re
+
+    return dict(re.findall(r'(?m)^name = "([^"]+)"\nversion = "([^"]+)"', text))
+
+
+def test_the_runtime_constraints_pin_the_tested_sdk():
+    # The companion ships the mcp SDK the test suite runs (server/uv.lock).
+    locked = _locked_versions((REPO / "server" / "uv.lock").read_text(encoding="utf-8"))
+    pinned = release.version_constraints(REPO)
+    for name in ("mcp", "mcp-types"):
+        assert f"{name}=={locked[name]}\n" in pinned, name
+
+
+def test_version_constraints_drop_hashes_and_comments():
+    text = release.version_constraints(REPO)
+    assert "--hash" not in text and "#" not in text and "\\" not in text
+    assert all("==" in line for line in text.splitlines())
+
+
+def test_runtime_install_args_hash_check_the_wheel(tmp_path):
+    wheel = tmp_path / "worldmap_mcp-0.2.0-py3-none-any.whl"
+    wheel.write_bytes(b"wheel")
+    args = [str(a) for a in release.runtime_install_args(REPO, wheel, tmp_path)]
+    assert args[0] == "install"
+    assert {"--require-hashes", "--only-binary=:all:", "--force-reinstall"} <= set(args)
+    assert args[args.index("-c") + 1] == str(REPO / "packaging" / "constraints.txt")
+    requirement = Path(args[args.index("-r") + 1]).read_text(encoding="utf-8")
+    assert requirement == f"{wheel.as_uri()} --hash=sha256:{release.sha256(wheel)}\n"
+
+
+def test_build_tools_are_locked_with_hashes():
+    args = [str(a) for a in release.build_tool_install_args(REPO)]
+    assert "--require-hashes" in args
+    assert args[-1] == str(REPO / "packaging" / "build-constraints.txt")
+    locked = release.locked_requirement(REPO, "pyinstaller")
+    assert locked.startswith("pyinstaller==6.16.0") and "--hash=sha256:" in locked
+    with pytest.raises(ValueError, match="nothing-of-the-kind"):
+        release.locked_requirement(REPO, "nothing-of-the-kind")
+
+
+def _pin_repo(tmp_path: Path, **pin) -> Path:
+    (tmp_path / "packaging").mkdir()
+    (tmp_path / "packaging" / "build-requirements.txt").write_text(
+        "build==1.3.0\npyinstaller==6.16.0\n", encoding="utf-8"
+    )
+    record = {
+        "generation": 1,
+        "pyinstaller": "6.16.0",
+        "build_timestamp": 1790000000,
+        "sha256": None,
+        "url": None,
+        **pin,
+    }
+    (tmp_path / "packaging" / "windows-launcher.json").write_text(
+        json.dumps(record), encoding="utf-8"
+    )
+    return tmp_path
+
+
+def test_the_launcher_pin_is_generation_one_and_unpublished():
+    pin = release.load_launcher_pin(REPO)
+    assert pin["generation"] == 1 and pin["sha256"] is None and pin["url"] is None
+
+
+def test_the_launcher_pin_must_match_the_pinned_pyinstaller(tmp_path):
+    with pytest.raises(ValueError, match="PyInstaller"):
+        release.load_launcher_pin(_pin_repo(tmp_path, pyinstaller="6.15.0"))
+
+
+def test_the_launcher_pin_sets_hash_and_url_together(tmp_path):
+    with pytest.raises(ValueError, match="together"):
+        release.load_launcher_pin(_pin_repo(tmp_path, sha256="a" * 64))
+
+
+def test_the_launcher_pin_url_is_its_generations_release(tmp_path):
+    good = release.launcher_url(2)
+    assert good == (
+        "https://github.com/thekannen/worldmap-mcp/releases/download/"
+        "windows-launcher-2/worldmap-mcp.exe"
+    )
+    pin = release.load_launcher_pin(_pin_repo(tmp_path, generation=2, sha256="a" * 64, url=good))
+    assert pin["url"] == good
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(ValueError, match="url"):
+        release.load_launcher_pin(
+            _pin_repo(other, generation=1, sha256="a" * 64, url=release.launcher_url(2))
+        )
+
+
+def test_windows_version_info_names_the_generation_not_the_release():
+    info = release.windows_version_info({"generation": 3, "pyinstaller": "6.16.0"})
+    assert "filevers=(3, 0, 0, 0)" in info
+    assert "launcher 3 (PyInstaller 6.16.0)" in info
+    assert "Worldmap MCP" in info and "Wonderdraft" in info
+    assert release.check_versions(REPO) not in info
+
+
+def test_windows_spec_keeps_the_payload_beside_the_exe(tmp_path):
+    spec = tmp_path / "x.spec"
+    spec.write_text("exe = EXE(\n    pyz,\n    exclude_binaries=True,\n)\n", encoding="utf-8")
+    release.windows_spec(spec)
+    assert "    exclude_binaries=True,\n    append_pkg=False,\n" in spec.read_text()
+    spec.write_text("exe = EXE(pyz)\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="exclude_binaries"):
+        release.windows_spec(spec)
+
+
+def _bundle(tmp_path: Path, exe: bytes = b"fresh launcher") -> Path:
+    bundle = tmp_path / "bundle"
+    bundle.mkdir(parents=True)
+    (bundle / f"{release.COMPANION}.exe").write_bytes(exe)
+    (bundle / f"{release.COMPANION}.pkg").write_bytes(b"payload")
+    return bundle
+
+
+def test_pin_windows_launcher_refuses_without_a_pkg(tmp_path):
+    bundle = _bundle(tmp_path)
+    (bundle / f"{release.COMPANION}.pkg").unlink()
+    with pytest.raises(ValueError, match=".pkg"):
+        release.pin_windows_launcher(bundle, {"sha256": None, "url": None})
+
+
+def test_a_tagged_build_refuses_an_unpinned_launcher(tmp_path):
+    with pytest.raises(ValueError, match="pins no launcher"):
+        release.pin_windows_launcher(_bundle(tmp_path), {"sha256": None}, require=True)
+
+
+def test_an_unpinned_build_ships_the_fresh_launcher_and_keeps_a_candidate(tmp_path):
+    bundle = _bundle(tmp_path)
+    candidate = tmp_path / "candidate"
+    shipped = release.pin_windows_launcher(bundle, {"sha256": None}, candidate_dir=candidate)
+    digest = release.sha256(bundle / f"{release.COMPANION}.exe")
+    assert shipped == f"unpinned {digest}"
+    assert (candidate / f"{release.COMPANION}.exe").read_bytes() == b"fresh launcher"
+    assert (candidate / "SHA256").read_text() == f"{digest}  {release.COMPANION}.exe\n"
+
+
+def test_a_pinned_launcher_replaces_the_fresh_one(tmp_path):
+    import hashlib
+
+    pinned = tmp_path / "pinned.exe"
+    pinned.write_bytes(b"pinned launcher")
+    digest = hashlib.sha256(b"pinned launcher").hexdigest()
+    bundle = _bundle(tmp_path)
+    pin = {"sha256": digest, "url": release.launcher_url(1)}
+    assert release.pin_windows_launcher(bundle, pin, pinned) == f"pinned {digest}"
+    assert (bundle / f"{release.COMPANION}.exe").read_bytes() == b"pinned launcher"
+    with pytest.raises(ValueError, match="mismatch"):
+        release.pinned_launcher_bytes({"sha256": "0" * 64}, pinned)
+
+
+def test_check_windows_launcher_holds_the_shipped_exe_to_the_pin(tmp_path):
+    import hashlib
+
+    bundle = _bundle(tmp_path)
+    exe = bundle / f"{release.COMPANION}.exe"
+    release.check_windows_launcher(exe, {"sha256": None})
+    release.check_windows_launcher(exe, {"sha256": hashlib.sha256(b"fresh launcher").hexdigest()})
+    with pytest.raises(ValueError, match="pinned"):
+        release.check_windows_launcher(exe, {"sha256": "0" * 64})
+    (bundle / f"{release.COMPANION}.pkg").unlink()
+    with pytest.raises(ValueError, match=".pkg"):
+        release.check_windows_launcher(exe, {"sha256": None})
+
+
+def test_the_companion_archive_name():
+    assert release.companion_name("1.2.3") == "worldmap-mcp-companion-1.2.3-windows-x64.zip"
+
+
+def test_mcp_tool_names_lists_the_servers_tools_over_stdio():
+    # The smoke tests speak JSON-RPC themselves, so they need no MCP SDK in the
+    # Python that runs them (a release runner's has none).
+    import os
+    import sys
+
+    env = dict(os.environ, PYTHONPATH=str(REPO / "server"))
+    tools = release.mcp_tool_names([sys.executable, "-m", "worldmap_mcp"], env=env)
+    assert tools == set(release.EXPECTED_TOOLS)
+
+
+def _fake_companion(tmp_path: Path, version: str | None = None) -> Path:
+    """A companion folder laid out as PyInstaller's one-folder build lays it."""
+    version = version or release.check_versions(REPO)
+    bundle = _bundle(tmp_path)
+    internal = bundle / "_internal"
+    package = internal / "worldmap_mcp"
+    for name, source in (
+        ("bridge_payload/worldmap_mcp_bridge.gd", "bridge/worldmap_mcp_bridge.gd"),
+        ("bridge_payload/mod.json", "bridge/mod.json"),
+        ("bridge_payload/icon.png", "bridge/icon.png"),
+    ):
+        (package / name).parent.mkdir(parents=True, exist_ok=True)
+        (package / name).write_bytes((REPO / source).read_bytes())
+    for path in sorted((REPO / "skills").rglob("*")):
+        if path.is_file():
+            target = package / "skills_payload" / path.relative_to(REPO / "skills")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(path.read_bytes())
+    meta = internal / f"worldmap_mcp-{version}.dist-info"
+    meta.mkdir()
+    (meta / "METADATA").write_text(
+        f"Metadata-Version: 2.4\nName: worldmap-mcp\nVersion: {version}\n", encoding="utf-8"
+    )
+    return bundle
+
+
+def test_check_companion_payload_accepts_this_versions_bridge_and_skills(tmp_path):
+    release.check_companion_payload(_fake_companion(tmp_path), REPO)
+
+
+def test_check_companion_payload_refuses_another_version(tmp_path):
+    with pytest.raises(ValueError, match="version"):
+        release.check_companion_payload(_fake_companion(tmp_path, "9.9.9"), REPO)
+
+
+def test_check_companion_payload_refuses_a_stale_bridge_or_skill(tmp_path):
+    bundle = _fake_companion(tmp_path)
+    skill = next((bundle / "_internal/worldmap_mcp/skills_payload").rglob("SKILL.md"))
+    skill.write_text("stale", encoding="utf-8")
+    with pytest.raises(ValueError, match="SKILL.md"):
+        release.check_companion_payload(bundle, REPO)
+    other = _fake_companion(tmp_path / "x")
+    (other / "_internal/worldmap_mcp/bridge_payload/mod.json").write_text("{}")
+    with pytest.raises(ValueError, match="mod.json"):
+        release.check_companion_payload(other, REPO)
+
+
+def test_write_shortcuts_run_the_companion_beside_them(tmp_path):
+    bundle = _bundle(tmp_path)
+    release.write_shortcuts(bundle)
+    shortcuts = sorted(p.name for p in bundle.glob("*.cmd"))
+    assert shortcuts == [
+        "Check connection.cmd",
+        "Connect Claude Code.cmd",
+        "Connect Codex.cmd",
+        "Install the bridge.cmd",
+    ]
+    text = (bundle / "Connect Claude Code.cmd").read_bytes()
+    assert (
+        b"\r\n" in text and f'"%~dp0{release.COMPANION}.exe" register claude-code'.encode() in text
+    )
+
+
+def test_the_mcpb_manifest_is_windows_only_and_ours():
+    version = release.check_versions(REPO)
+    manifest = release.mcpb_manifest(version)
+    assert manifest["name"] == "worldmap-mcp"
+    assert manifest["display_name"] == "Worldmap MCP"
+    assert manifest["version"] == version
+    assert manifest["description"] == (
+        "Worldmap MCP, an MCP server for Wonderdraft: lets Claude and other AI assistants "
+        "build fantasy world maps in Wonderdraft. Unofficial and free."
+    )
+    assert manifest["compatibility"]["platforms"] == ["win32"]
+    assert manifest["icon"] == "icon.png" and manifest["license"] == "MIT"
+    server = manifest["server"]
+    assert server["type"] == "binary"
+    assert server["entry_point"] == f"server/{release.COMPANION}.exe"
+    assert server["mcp_config"]["command"] == f"${{__dirname}}/server/{release.COMPANION}.exe"
+    assert release.mcpb_name(version) == f"worldmap-mcp-{version}.mcpb"
+    assert "github.com/thekannen/worldmap-mcp" in manifest["homepage"]
+
+
+def _companion_zip(tmp_path: Path) -> Path:
+    bundle = _fake_companion(tmp_path)
+    archive = tmp_path / release.companion_name(release.check_versions(REPO))
+    with zipfile.ZipFile(archive, "w") as zipped:
+        for path in sorted(bundle.rglob("*")):
+            if path.is_file():
+                zipped.write(path, f"{release.COMPANION}/{path.relative_to(bundle).as_posix()}")
+    return archive
+
+
+def test_build_mcpb_wraps_the_windows_companion(tmp_path):
+    version = release.check_versions(REPO)
+    bundle = release.build_mcpb(
+        _companion_zip(tmp_path), tmp_path / "out", version, run_smoke=False
+    )
+    assert bundle.name == release.mcpb_name(version)
+    with zipfile.ZipFile(bundle) as zipped:
+        names = set(zipped.namelist())
+        manifest = json.loads(zipped.read("manifest.json"))
+        icon = zipped.read("icon.png")
+    assert manifest == release.mcpb_manifest(version)
+    assert icon == (REPO / "packaging" / "icon.png").read_bytes()
+    assert f"server/{release.COMPANION}.exe" in names
+    assert f"server/{release.COMPANION}.pkg" in names
+    assert "server/_internal/worldmap_mcp/bridge_payload/mod.json" in names
+    with pytest.raises(ValueError, match="exists"):
+        release.build_mcpb(_companion_zip(tmp_path / "again"), tmp_path / "out", version, False)
+
+
+def test_smoke_mcpb_refuses_another_version(tmp_path):
+    bundle = tmp_path / "x.mcpb"
+    with zipfile.ZipFile(bundle, "w") as zipped:
+        zipped.writestr("manifest.json", json.dumps({"version": "9.9.9"}))
+    with pytest.raises(ValueError, match="9.9.9"):
+        release.smoke_mcpb(bundle)
+
+
+def test_build_refuses_impossible_combinations(tmp_path):
+    with pytest.raises(ValueError, match="--companion"):
+        release.build(REPO, tmp_path, mcpb=True)
+    with pytest.raises(ValueError, match="--companion"):
+        release.build(REPO, tmp_path, require_pinned_launcher=True)
+    with pytest.raises(ValueError, match="stock"):
+        release.build(REPO, tmp_path, companion=True, stock_bootloader=True, tag="v0.0.0")
