@@ -8,6 +8,12 @@ import threading
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _no_update_check(monkeypatch):
+    """Servers the tests start never ask GitHub for releases."""
+    monkeypatch.setenv("WORLDMAP_MCP_UPDATE_CHECK", "0")
+
+
 @pytest.fixture
 def read_line():
     """One line from a child's pipe, or a failure: never a hung suite."""

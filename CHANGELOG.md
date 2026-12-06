@@ -22,3 +22,6 @@ Wonderdraft through a Cartouche mod.
 - A Worldmap MCP panel in Cartouche's mod dock: pause AI edits, undo the
   assistant's last step, screenshots and logging settings.
 - The bridge listens on 127.0.0.1 only, with a per-install token.
+- A daily update check: `ping` and `get_status` say when a newer release is
+  out and how to update (`WORLDMAP_MCP_UPDATE_CHECK=0` turns it off).
+- Security policy, privacy page and known limitations.

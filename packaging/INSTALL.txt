@@ -43,7 +43,9 @@ Then:
 
 What it touches: the bridge listens on 127.0.0.1 only, with a per-install
 token, and writes only to %USERPROFILE%\.worldmap-mcp (the token, its log,
-screenshots and images it makes, the panel's settings).
+screenshots and images it makes, the panel's settings). Once a day the
+server asks GitHub for the latest release version, sending nothing about you
+or your maps; set WORLDMAP_MCP_UPDATE_CHECK=0 to turn that off.
 
 To switch the bridge off (Cartouche stays):
      worldmap-mcp uninstall

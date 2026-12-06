@@ -86,8 +86,10 @@ assistant's last step**, how many screenshots to keep, and a verbose log.
 ## Privacy and safety
 
 - **Local only.** The bridge listens on 127.0.0.1 (port 8797 by default) and
-  answers only requests signed with a per-install token. No outgoing
-  connections, no telemetry.
+  answers only requests signed with a per-install token. No telemetry. The
+  server's one outgoing request is a daily check for a newer release on
+  GitHub, which sends nothing about you or your maps; turn it off with
+  `WORLDMAP_MCP_UPDATE_CHECK=0` ([privacy](docs/PRIVACY.md)).
 - **Your files.** It writes only to `%USERPROFILE%\.worldmap-mcp` (token,
   log, screenshots, panel settings). Maps are saved or exported only where
   you ask, and an existing file is never replaced unless you allow it.
@@ -116,7 +118,9 @@ on Windows.
   [Tool reference](https://knownframe.com/worldmap-mcp/docs/tools/)
 - [Troubleshooting](https://knownframe.com/worldmap-mcp/docs/troubleshooting/) ·
   [Privacy](https://knownframe.com/worldmap-mcp/docs/privacy/)
-- Install details: [packaging/INSTALL.txt](packaging/INSTALL.txt)
+- Install details: [packaging/INSTALL.txt](packaging/INSTALL.txt) ·
+  [Known limitations](docs/KNOWN_LIMITATIONS.md) ·
+  [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md)
 
 For contributors: read [AGENTS.md](AGENTS.md), then
 

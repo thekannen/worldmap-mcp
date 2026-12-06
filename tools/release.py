@@ -60,6 +60,7 @@ SERVER_FILES = (
     "state_paths.py",
     "terrain.py",
     "timing.py",
+    "updates.py",
 )
 WHEEL_BRIDGE = "worldmap_mcp/bridge_payload/worldmap_mcp_bridge.gd"
 WHEEL_MOD = "worldmap_mcp/bridge_payload/mod.json"
@@ -565,7 +566,7 @@ def windows_version_info(launcher: dict) -> str:
     numbers = (generation, 0, 0, 0)
     label = f"launcher {generation} (PyInstaller {launcher['pyinstaller']})"
     strings = {
-        "CompanyName": "thekannen",
+        "CompanyName": "Knownframe",
         "FileDescription": "Worldmap MCP: unofficial MCP server for Wonderdraft",
         "FileVersion": label,
         "Comments": (

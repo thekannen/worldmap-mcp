@@ -503,6 +503,10 @@ def test_windows_version_info_names_the_generation_not_the_release():
     assert "filevers=(3, 0, 0, 0)" in info
     assert "launcher 3 (PyInstaller 6.16.0)" in info
     assert "Worldmap MCP" in info and "Wonderdraft" in info
+    # Named publisher and product, as battlemap-mcp's launcher: an exe with a
+    # known publisher reads better to antivirus and EDR tools.
+    assert "StringStruct('CompanyName', 'Knownframe')" in info
+    assert f"StringStruct('OriginalFilename', '{release.COMPANION}.exe')" in info
     assert release.check_versions(REPO) not in info
 
 

@@ -36,6 +36,7 @@ from . import (
     skills,
     terrain,
     timing,
+    updates,
 )
 from .bridge_client import BridgeClient
 from .errors import (
@@ -69,7 +70,10 @@ edit_paths / edit_regions / clone_symbols / merge_symbols / move_windrose
 change what is there. No dedicated
 tool? list_panels, tool_options and set_tool_option set any panel control;
 tool_input drives any tool with mouse input. Look with screenshot; if it is
-black, use export_map. read_land and read_map_layers read the map as text."""
+black, use export_map. read_land and read_map_layers read the map as text.
+
+If ping or get_status has update_available, tell the user its message once a
+session."""
 
 # Evals only (evals/runner.py): a baseline run without the skills. The shipped
 # server always serves them.
@@ -328,7 +332,8 @@ def _probe(cmd: str, **params: Any) -> dict:
 @tool()
 def ping() -> dict:
     """Check the bridge is up. Reports bridge, protocol, dev_probes, Godot version,
-    and bridge_current: whether the running bridge is this version's script."""
+    and bridge_current: whether the running bridge is this version's script.
+    update_available, when a newer release is out, says how to update."""
     result = bridge.request("ping")
     result["companion_version"] = __version__
     running = result.get("bridge_sha256")
@@ -344,6 +349,13 @@ def ping() -> dict:
                 "Wonderdraft, run `worldmap-mcp install` (it updates the Cartouche mod) "
                 "and start Wonderdraft again."
             )
+    return _with_update_notice(result)
+
+
+def _with_update_notice(result: dict) -> dict:
+    found = updates.available()
+    if found is not None and isinstance(result, dict):
+        result["update_available"] = found
     return result
 
 
@@ -416,8 +428,9 @@ def get_status() -> dict:
     resume, never work around it), keep_captures and verbose. Only the user changes
     them, except verbose (set_verbose). `mods`: the optional Cartouche mods the
     tools can use (uvtt-export for export_uvtt, advanced-layers for path layers'
-    eyes and layer_presets), each null when it is off."""
-    return _probe("status")
+    eyes and layer_presets), each null when it is off. update_available, when a
+    newer release is out, says how to update."""
+    return _with_update_notice(_probe("status"))
 
 
 @tool()
@@ -4667,4 +4680,5 @@ def screenshot(
 def main() -> None:
     handshake.install()
     lifecycle.start()
+    updates.start_background_check()
     mcp.run()
