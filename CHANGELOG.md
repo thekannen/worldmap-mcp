@@ -2,7 +2,7 @@
 
 Versions follow major.minor.patch.
 
-## 0.2.0 (unreleased)
+## 0.2.0 — 2026-12-06
 
 First public release of Worldmap MCP: an MCP server that drives a running
 Wonderdraft through a Cartouche mod.
