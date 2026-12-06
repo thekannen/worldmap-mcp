@@ -3,6 +3,6 @@
   "generation": 1,
   "pyinstaller": "6.16.0",
   "build_timestamp": 1790000000,
-  "sha256": null,
-  "url": null
+  "sha256": "8d3c424f42583730bebde31de9e185a4c1198b8df8f299e80437927d948e8d32",
+  "url": "https://github.com/thekannen/worldmap-mcp/releases/download/windows-launcher-1/worldmap-mcp.exe"
 }

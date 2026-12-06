@@ -467,9 +467,10 @@ def _pin_repo(tmp_path: Path, **pin) -> Path:
     return tmp_path
 
 
-def test_the_launcher_pin_is_generation_one_and_unpublished():
+def test_the_launcher_pin_is_generation_one_as_published():
     pin = release.load_launcher_pin(REPO)
-    assert pin["generation"] == 1 and pin["sha256"] is None and pin["url"] is None
+    assert pin["generation"] == 1 and pin["url"] == release.launcher_url(1)
+    assert pin["sha256"] == "8d3c424f42583730bebde31de9e185a4c1198b8df8f299e80437927d948e8d32"
 
 
 def test_the_launcher_pin_must_match_the_pinned_pyinstaller(tmp_path):
