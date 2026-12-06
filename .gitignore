@@ -1,0 +1,12 @@
+.DS_Store
+.env
+*.wonderdraft_map
+*.pck
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+dist/

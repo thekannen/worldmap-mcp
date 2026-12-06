@@ -1,0 +1,33 @@
+name: CI
+
+# Ported from battlemap-mcp, with its policy: the local gate
+# (server/tools/gate.py) is the policy, and CI runs only when started by hand.
+# CI never runs the stock-Godot fixture: the 3.0.6 release has no checksum
+# file to verify a download against, so that step stays on the owner's machine.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e . "pytest>=8.0" "ruff>=0.6"
+      - name: Gate
+        run: python tools/gate.py

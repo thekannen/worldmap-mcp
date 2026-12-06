@@ -1,0 +1,3 @@
+# LF everywhere: the release tool requires it for the bridge, and mixed
+# endings made whole-file diffs (2026-11-29).
+* text=auto eol=lf

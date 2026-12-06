@@ -1,0 +1,132 @@
+"""Draw the Worldmap MCP mod icon, bridge/icon.png (64x64 RGBA).
+
+Our own mark, nothing of Wonderdraft's: a deep blue tile with a parchment
+globe, its graticule, and a gold compass needle across it. Pure Python
+(zlib only), 4x4 supersampled, so the file is the same on every machine.
+Run: python tools/make_icon.py [--out PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import struct
+import zlib
+from pathlib import Path
+
+SIZE = 64
+SUPER = 4
+TILE = (24, 48, 74)
+GLOBE = (233, 221, 186)
+LINES = (120, 150, 160)
+RIM = (16, 32, 50)
+NEEDLE_N = (214, 160, 52)
+NEEDLE_S = (245, 238, 220)
+
+CENTRE = SIZE / 2
+RADIUS = 22.5
+
+
+def _rounded_tile(x: float, y: float) -> bool:
+    r = 12.0
+    dx = max(abs(x - CENTRE) - (CENTRE - r), 0)
+    dy = max(abs(y - CENTRE) - (CENTRE - r), 0)
+    return dx * dx + dy * dy <= r * r
+
+
+def _in_triangle(p, a, b, c) -> bool:
+    def side(p1, p2, p3):
+        return (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1])
+
+    d1, d2, d3 = side(p, a, b), side(p, b, c), side(p, c, a)
+    neg = d1 < 0 or d2 < 0 or d3 < 0
+    pos = d1 > 0 or d2 > 0 or d3 > 0
+    return not (neg and pos)
+
+
+def _needle(x: float, y: float):
+    # Tilted 30 degrees, north half gold, south half pale.
+    angle = math.radians(30)
+    ux, uy = math.sin(angle), -math.cos(angle)
+    px, py = -uy, ux
+    tip_n = (CENTRE + ux * 27, CENTRE + uy * 27)
+    tip_s = (CENTRE - ux * 27, CENTRE - uy * 27)
+    left = (CENTRE + px * 5, CENTRE + py * 5)
+    right = (CENTRE - px * 5, CENTRE - py * 5)
+    if _in_triangle((x, y), tip_n, left, right):
+        return NEEDLE_N
+    if _in_triangle((x, y), tip_s, left, right):
+        return NEEDLE_S
+    return None
+
+
+def _sample(x: float, y: float) -> tuple[int, int, int, int]:
+    needle = _needle(x, y)
+    if needle is not None:
+        return (*needle, 255)
+    if not _rounded_tile(x, y):
+        return (0, 0, 0, 0)
+    dx, dy = x - CENTRE, y - CENTRE
+    d = math.hypot(dx, dy)
+    if d <= RADIUS:
+        # Graticule: parallels and meridians of an orthographic globe.
+        lat = math.asin(max(-1.0, min(1.0, dy / RADIUS)))
+        width = math.sqrt(max(RADIUS * RADIUS - dy * dy, 1e-6))
+        lon = math.asin(max(-1.0, min(1.0, dx / width)))
+        on_line = any(abs(lat - math.radians(v)) < 0.035 for v in (-45, 0, 45)) or any(
+            abs(lon - math.radians(v)) < 0.05 for v in (-60, 0, 60)
+        )
+        return (*(LINES if on_line else GLOBE), 255)
+    if d <= RADIUS + 1.6:
+        return (*RIM, 255)
+    return (*TILE, 255)
+
+
+def render() -> bytes:
+    rows = []
+    for py in range(SIZE):
+        row = bytearray([0])
+        for px in range(SIZE):
+            acc = [0, 0, 0, 0]
+            for sy in range(SUPER):
+                for sx in range(SUPER):
+                    r, g, b, a = _sample(px + (sx + 0.5) / SUPER, py + (sy + 0.5) / SUPER)
+                    acc[0] += r * a
+                    acc[1] += g * a
+                    acc[2] += b * a
+                    acc[3] += a
+            n = SUPER * SUPER
+            alpha = acc[3] / n
+            if acc[3]:
+                row += bytes(round(acc[i] / acc[3]) for i in range(3))
+            else:
+                row += b"\x00\x00\x00"
+            row.append(round(alpha))
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    default = Path(__file__).resolve().parents[1] / "bridge" / "icon.png"
+    parser.add_argument("--out", type=Path, default=default)
+    args = parser.parse_args(argv)
+    args.out.write_bytes(render())
+    print(f"wrote {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "skills": [
+    {
+      "name": "worldmap-art-direction",
+      "path": "skills/worldmap-art-direction/SKILL.md",
+      "triggers": ["map brief", "world map", "regional map", "plan a map"],
+      "requires": [
+        "worldmap-landmass",
+        "worldmap-terrain",
+        "worldmap-settlements",
+        "worldmap-labels",
+        "worldmap-finishing",
+        "worldmap-visual-review"
+      ],
+      "minimum_protocol": 2
+    },
+    {
+      "name": "worldmap-landmass",
+      "path": "skills/worldmap-landmass/SKILL.md",
+      "triggers": ["coastline", "landmass", "islands", "continent"],
+      "requires": [],
+      "minimum_protocol": 2
+    },
+    {
+      "name": "worldmap-terrain",
+      "path": "skills/worldmap-terrain/SKILL.md",
+      "triggers": ["mountains", "mountain range", "rivers", "lakes", "forests"],
+      "requires": [],
+      "minimum_protocol": 2
+    },
+    {
+      "name": "worldmap-settlements",
+      "path": "skills/worldmap-settlements/SKILL.md",
+      "triggers": ["towns", "cities", "roads", "kingdoms", "borders"],
+      "requires": [],
+      "minimum_protocol": 2
+    },
+    {
+      "name": "worldmap-labels",
+      "path": "skills/worldmap-labels/SKILL.md",
+      "triggers": ["labels", "names", "typography"],
+      "requires": [],
+      "minimum_protocol": 2
+    },
+    {
+      "name": "worldmap-finishing",
+      "path": "skills/worldmap-finishing/SKILL.md",
+      "triggers": ["colour", "title", "compass", "scale bar", "export"],
+      "requires": ["worldmap-visual-review"],
+      "minimum_protocol": 2
+    },
+    {
+      "name": "worldmap-visual-review",
+      "path": "skills/worldmap-visual-review/SKILL.md",
+      "triggers": ["review", "critique", "check the map"],
+      "requires": [],
+      "minimum_protocol": 2
+    }
+  ]
+}

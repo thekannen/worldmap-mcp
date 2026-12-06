@@ -1,0 +1,32 @@
+worldmap-mcp
+
+Worldmap MCP is an unofficial, free MCP server for Wonderdraft. You need your
+own copy of Wonderdraft.
+
+1. Install the package (Python 3.11 or newer, with uv):
+     uv tool install --python 3.11 worldmap_mcp-<version>-py3-none-any.whl
+
+2. Register it with your MCP client, for example Claude Code:
+     worldmap-mcp register claude-code
+
+3. Install Cartouche, the mod loader for Wonderdraft, run its Install for
+   your Wonderdraft folder and start Wonderdraft once. Then close Wonderdraft
+   and install the bridge as a Cartouche mod:
+     worldmap-mcp install
+   (Or use Cartouche's Install Mod... with worldmap-mcp-<version>.zip, or
+   unpack its worldmap-mcp folder into Cartouche's mods folder yourself.)
+
+4. Start Wonderdraft, open a map you can afford to lose, then check:
+     worldmap-mcp ping
+   The Worldmap MCP panel is in Cartouche's mod dock and its Mods menu.
+
+What it touches: the bridge listens on 127.0.0.1 only, with a per-install
+token, and writes only to %USERPROFILE%\.worldmap-mcp (the token, its log,
+screenshots and images it makes, the panel's settings).
+
+To switch the bridge off (Cartouche stays):
+     worldmap-mcp uninstall
+To remove it with Cartouche (to the Recycle Bin; its data is kept):
+     worldmap-mcp uninstall --remove
+After a Wonderdraft update, Cartouche switches mods off until they list the
+new version.

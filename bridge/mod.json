@@ -1,0 +1,11 @@
+{
+  "app": "wonderdraft",
+  "id": "worldmap-mcp",
+  "name": "Worldmap MCP bridge",
+  "version": "0.2.0",
+  "entry": "worldmap_mcp_bridge.gd",
+  "icon": "icon.png",
+  "supported_wonderdraft": [
+    "1.1.8.2"
+  ]
+}

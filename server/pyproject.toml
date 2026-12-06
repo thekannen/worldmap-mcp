@@ -1,0 +1,38 @@
+[project]
+name = "worldmap-mcp"
+version = "0.2.0"
+description = "Unofficial MCP server for Wonderdraft: drives a running Wonderdraft from an AI assistant"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.1,<3"]
+
+[project.scripts]
+worldmap-mcp = "worldmap_mcp.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["worldmap_mcp"]
+
+# The installer builds the Cartouche mod (mod.json + bridge) from here when installed from a wheel.
+[tool.hatch.build.targets.wheel.force-include]
+"../bridge/worldmap_mcp_bridge.gd" = "worldmap_mcp/bridge_payload/worldmap_mcp_bridge.gd"
+"../bridge/mod.json" = "worldmap_mcp/bridge_payload/mod.json"
+"../bridge/icon.png" = "worldmap_mcp/bridge_payload/icon.png"
+# get_skill serves the map-making skills from here when installed from a wheel.
+"../skills" = "worldmap_mcp/skills_payload"
+
+[dependency-groups]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
