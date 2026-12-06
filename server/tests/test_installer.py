@@ -31,7 +31,7 @@ class FakeCartouche:
         self.calls = []
         self.validated = []
         self.state.mkdir()
-        exe = root / "cartouche.exe"
+        exe = root / installer.CARTOUCHE_EXE
         exe.write_bytes(b"")
         (self.state / "manager-path.txt").write_text(str(root / "cartouche-manager.exe"))
         if installed:

@@ -400,7 +400,9 @@ def test_user_file_paths_are_normalised_before_the_bridge_checks_them(probe, tmp
         "rows": ["2#"],
         "map_size": {"w": 1000, "h": 500},
     }
-    server.import_land(path=dotted.replace("tower.png", r"..\Long Folder Name\tower.png"))
+    # A backslash separates folders on Windows only.
+    sep = "\\" if sys.platform.startswith("win") else "/"
+    server.import_land(path=dotted.replace("tower.png", f"..{sep}Long Folder Name{sep}tower.png"))
     assert probe.sent("import_land")["path"].lower() == full.lower()
     if sys.platform.startswith("win"):
         import ctypes

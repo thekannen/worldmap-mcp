@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import sys
 import zipfile
 from pathlib import Path
 
@@ -713,5 +714,6 @@ def test_build_refuses_impossible_combinations(tmp_path):
         release.build(REPO, tmp_path, mcpb=True)
     with pytest.raises(ValueError, match="--companion"):
         release.build(REPO, tmp_path, require_pinned_launcher=True)
-    with pytest.raises(ValueError, match="stock"):
+    # Off Windows the companion is refused before its bootloader is checked.
+    with pytest.raises(ValueError, match="stock" if sys.platform == "win32" else "Windows only"):
         release.build(REPO, tmp_path, companion=True, stock_bootloader=True, tag="v0.0.0")
