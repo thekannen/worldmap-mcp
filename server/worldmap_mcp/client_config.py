@@ -1,4 +1,8 @@
-"""Supported client-CLI integration without direct settings-file writes."""
+"""Connect this server to AI apps: through an app's own CLI where it has one,
+and by writing its config file (client_files.py) where it does not.
+
+None of the Claude Desktop, Cursor or VS Code routes has been tried in the
+app itself: they follow the documentation only."""
 
 from __future__ import annotations
 
@@ -13,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import client_files
+
 
 @dataclass(frozen=True)
 class ClientRegistrationResult:
@@ -24,6 +30,12 @@ class ClientRegistrationResult:
     # The command of a Claude Code user entry that already holds this name,
     # which `claude mcp add` refuses to replace.
     existing_command: str | None = None
+    # For apps connected by editing a config file.
+    changed_file: Path | None = None
+    backup: Path | None = None
+    declined: bool = False
+    # Why a CLI was not run (it would have gone through cmd.exe).
+    refused_reason: str | None = None
 
 
 def registration_argv(client: str, executable: Path) -> list[str]:
@@ -34,6 +46,34 @@ def registration_argv(client: str, executable: Path) -> list[str]:
         return ["claude", "mcp", "add", "--scope", "user", "worldmap", "--", command]
     if client == "codex":
         return ["codex", "mcp", "add", "worldmap", "--", command]
+    if client == "vscode":
+        entry = {"name": SERVER_NAME, "type": "stdio", "command": command, "args": []}
+        return ["code", "--add-mcp", json.dumps(entry)]
+    raise ValueError(f"Unsupported MCP client: {client}")
+
+
+FILE_CLIENTS = ("claude-desktop", "cursor")
+CLIENTS = ("claude-code", "codex", "claude-desktop", "cursor", "vscode")
+
+
+def client_file_target(client: str, executable: Path) -> tuple[Path, str, dict[str, Any]]:
+    """The config file, its servers key and our entry, for an app with no CLI."""
+    validate_launcher(executable)
+    command = str(executable)
+    if not executable.is_absolute():
+        raise ValueError(f"The launcher must be an absolute path: {command}")
+    if client == "claude-desktop":
+        app_dir = _claude_app_dir()
+        if app_dir is None:
+            raise ValueError("Claude Desktop's config file is only handled on Windows and macOS.")
+        return (
+            app_dir / "claude_desktop_config.json",
+            "mcpServers",
+            {"command": command, "args": []},
+        )
+    if client == "cursor":
+        entry = {"type": "stdio", "command": command, "args": []}
+        return Path.home() / ".cursor" / "mcp.json", "mcpServers", entry
     raise ValueError(f"Unsupported MCP client: {client}")
 
 
@@ -56,10 +96,23 @@ def register_client(
     client: str,
     executable: Path,
     runner: Callable[..., Any] = subprocess.run,
+    confirm: Callable[[Path], bool] | None = None,
 ) -> ClientRegistrationResult:
-    """Register a local stdio server through the requested client's CLI."""
+    """Register a local stdio server through the client's CLI or its config file.
+
+    A config file is changed only if `confirm(path)` says yes; with no
+    `confirm` the answer is no.
+    """
     if client == "none":
         return ClientRegistrationResult(registered=False, manual_command=None)
+    if client in FILE_CLIENTS:
+        path, key, entry = client_file_target(client, executable)
+        if confirm is None or not confirm(path):
+            return ClientRegistrationResult(registered=False, manual_command=None, declined=True)
+        backup = client_files.add_server(path, key, SERVER_NAME, entry)
+        return ClientRegistrationResult(
+            registered=True, manual_command=None, changed_file=path, backup=backup
+        )
 
     command = registration_argv(client, executable)
     if client == "claude-code" and _claude_launcher_matches(executable):
@@ -72,6 +125,14 @@ def register_client(
 
     invocation = command.copy()
     invocation[0] = launcher
+    risky = _shell_risk(launcher, invocation)
+    if risky:
+        return ClientRegistrationResult(
+            registered=False,
+            manual_command=command if client != "vscode" else None,
+            client_cli_available=True,
+            refused_reason=risky,
+        )
 
     try:
         completed = runner(
@@ -95,6 +156,24 @@ def register_client(
         client_cli_available=True,
         existing_command=_claude_registered_command() if client == "claude-code" else None,
     )
+
+
+_CMD_SPECIALS = "&|<>^%"
+
+
+def _shell_risk(launcher: str, argv: list[str]) -> str | None:
+    """A .cmd or .bat launcher runs through cmd.exe even without a shell, which
+    would reinterpret these characters in the arguments."""
+    if not launcher.lower().endswith((".cmd", ".bat")):
+        return None
+    for arg in argv:
+        found = [ch for ch in _CMD_SPECIALS if ch in arg]
+        if found:
+            return (
+                f"{launcher} runs through cmd.exe, which would misread "
+                f"{' '.join(found)} in the command, so it was not run"
+            )
+    return None
 
 
 def _claude_user_entry() -> Any:
@@ -183,6 +262,27 @@ def _claude_app_dir() -> Path | None:
     if sys.platform == "win32":
         return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Claude"
     return None
+
+
+def claude_desktop_warnings() -> list[str]:
+    """Why a Claude Desktop connection made now may not be the one that runs."""
+    warnings = []
+    local = os.environ.get("LOCALAPPDATA")
+    if sys.platform == "win32" and local:
+        pattern = "Claude_*/LocalCache/Roaming/Claude/claude_desktop_config.json"
+        for found in sorted((Path(local) / "Packages").glob(pattern)):
+            warnings.append(
+                f"{found} exists (a Microsoft Store install of Claude Desktop). "
+                "Claude Desktop may read this file instead of the one this command changes."
+            )
+    app_dir = _claude_app_dir()
+    if app_dir is not None and _desktop_extensions(app_dir):
+        warnings.append(
+            "The Worldmap MCP desktop extension is already installed in Claude Desktop, "
+            "so it would have two Worldmap MCP servers. You may want to remove one: "
+            "the extension in Claude Desktop's settings, or this connection afterwards."
+        )
+    return warnings
 
 
 def _read_json(path: Path) -> Any:

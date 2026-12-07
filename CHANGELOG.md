@@ -2,6 +2,22 @@
 
 Versions follow major.minor.patch.
 
+## 0.3.0 — 2026-12-06
+
+- Install from Cartouche (1.1.0 or later): the mod comes with the Windows
+  program, which Cartouche installs only after the community list has
+  approved its file, and never starts. Open it with the mod's "Program
+  folder" button and run a Connect shortcut.
+- Connect Claude Desktop, Cursor and VS Code, besides Claude Code and Codex
+  (`register claude-desktop|cursor|vscode`, and shortcuts). Claude Desktop
+  and Cursor have their config file edited: it shows the file, asks first,
+  backs it up and changes only its own entry. VS Code uses its own add
+  command. These three are untested in those apps.
+- When Cartouche installed the program, the update notice says to update
+  through Cartouche, and "Install the bridge" has nothing to do.
+- Fixed: adding a label right after an undo could be reported as not
+  created, although it was.
+
 ## 0.2.0 — 2026-12-06
 
 First public release of Worldmap MCP: an MCP server that drives a running

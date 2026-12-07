@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -137,3 +138,70 @@ def test_ping_and_get_status_say_nothing_when_current(monkeypatch):
 
 def test_the_instructions_ask_to_pass_the_notice_on():
     assert "update_available" in server.INSTRUCTIONS
+
+
+def test_install_channel_detects_cartouche(tmp_path, monkeypatch):
+    root = tmp_path / "companions"
+    exe = root / "worldmap-mcp" / "worldmap-mcp.exe"
+    exe.parent.mkdir(parents=True)
+    monkeypatch.setenv("CARTOUCHE_COMPANION_DIR", str(root))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert updates.install_channel(str(exe)) == "cartouche"
+    # Only the frozen program counts, and only inside the root.
+    other = tmp_path / "Downloads" / "worldmap-mcp.exe"
+    assert updates.install_channel(str(other)) == "download"
+    monkeypatch.delattr(sys, "frozen")
+    site = tmp_path / "Lib" / "site-packages" / "worldmap_mcp" / "updates.py"
+    assert updates.install_channel(str(exe), package=site, prefix=tmp_path) == "pip"
+
+
+def test_cartouche_root_ignores_a_relative_or_empty_override(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    exe = tmp_path / "local" / "Cartouche" / "companions" / "m" / "worldmap-mcp.exe"
+    for value in ("", "companions"):
+        monkeypatch.setenv("CARTOUCHE_COMPANION_DIR", value)
+        assert updates.install_channel(str(exe)) == "cartouche"
+    monkeypatch.delenv("CARTOUCHE_COMPANION_DIR")
+    assert updates.install_channel(str(exe)) == "cartouche"
+    monkeypatch.delenv("LOCALAPPDATA")
+    assert updates.install_channel(str(exe)) == "download"
+
+
+def test_notice_for_cartouche_points_to_cartouche():
+    found = updates.notice("0.2.0", "0.2.1", "cartouche")
+    assert found["message"] == (
+        "Worldmap MCP 0.2.1 is available (this is 0.2.0). Quit your AI app, then update "
+        "the Worldmap MCP mod in Cartouche and accept its offer to install the new "
+        "program. If Cartouche says the program is waiting for the list's check, it "
+        "will offer it later. Then restart Wonderdraft and your AI app."
+    )
+    assert "downloads" not in found
+
+
+def _cartouche_env(tmp_path, monkeypatch):
+    root = tmp_path / "companions"
+    root.mkdir()
+    monkeypatch.setenv("CARTOUCHE_COMPANION_DIR", str(root))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    return root
+
+
+def test_cartouche_is_not_a_sibling_prefix_of_the_root(tmp_path, monkeypatch):
+    _cartouche_env(tmp_path, monkeypatch)
+    sibling = tmp_path / "companions-old" / "worldmap-mcp" / "worldmap-mcp.exe"
+    assert updates.install_channel(str(sibling)) == "download"
+
+
+def test_cartouche_is_not_fooled_by_a_traversal(tmp_path, monkeypatch):
+    root = _cartouche_env(tmp_path, monkeypatch)
+    escaped = root / ".." / "elsewhere" / "worldmap-mcp.exe"
+    assert updates.install_channel(str(escaped)) == "download"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows paths ignore case")
+def test_cartouche_compares_paths_without_case(tmp_path, monkeypatch):
+    root = _cartouche_env(tmp_path, monkeypatch)
+    monkeypatch.setenv("CARTOUCHE_COMPANION_DIR", str(root).upper())
+    exe = root / "worldmap-mcp" / "worldmap-mcp.exe"
+    assert updates.install_channel(str(exe)) == "cartouche"

@@ -5,7 +5,32 @@ own copy of Wonderdraft (1.1.8.2) on Windows, and Cartouche, the mod loader
 for Wonderdraft: install it, run its Install for your Wonderdraft folder and
 start Wonderdraft once.
 
-Pick one way to get the server.
+Install it from Cartouche.
+
+0. Easiest: install Worldmap MCP from Cartouche's community list. When it
+   says the mod comes with a separate program, tick "Also install the
+   program". Cartouche installs a program only after the list has approved
+   that exact file; until then it installs the mod alone and says the
+   program is waiting for the list's check. The list's approval is not a
+   safety check; the program runs with your permissions when you start it.
+   Cartouche never starts the program. Select the mod and press "Program
+   folder" in its details pane (it is
+   %LOCALAPPDATA%\Cartouche\companions\worldmap-mcp). In that folder run
+   the shortcut for your AI app (quit that app first, run the shortcut, then
+   start the app): Connect Claude Code, Connect Codex, Connect
+   Claude Desktop, Connect Cursor or Connect VS Code. Claude Desktop and
+   Cursor have no add command, so their shortcuts show the config file they
+   will change, ask first, back it up and touch only their own entry; Claude
+   Code, Codex and VS Code use that app's own add command. The Claude
+   Desktop, Cursor and VS Code ones are untested in those apps. Then restart
+   Wonderdraft and your AI app.
+   To update, quit your AI app first, then update the mod in Cartouche; once the list has approved the new
+   program, Cartouche asks you to install it too (the program's "Install the
+   bridge" shortcut does nothing then, because the mod is already
+   installed). Removing the mod in Cartouche removes its program.
+   You can stop here.
+
+Otherwise pick one way to get the server.
 
 A. From PyPI, with uv (https://docs.astral.sh/uv/):
      uv tool install worldmap-mcp
@@ -15,7 +40,8 @@ B. The Windows companion, no Python needed: unpack
    worldmap-mcp-companion-<version>-windows-x64.zip where you keep programs
    and keep its folder together. Its worldmap-mcp.exe is the command below;
    the shortcuts in the folder (Install the bridge, Connect Claude Code,
-   Connect Codex, Check connection) run the same commands with a click.
+   Connect Codex, Connect Claude Desktop, Connect Cursor, Connect VS Code,
+   Check connection) run the same commands with a click.
 
 C. The Claude desktop app: open worldmap-mcp-<version>.mcpb and install the
    extension. Claude starts the server itself. Then install the mod with

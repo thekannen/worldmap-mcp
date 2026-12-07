@@ -63,6 +63,10 @@ jobs:
     needs: validate
     runs-on: windows-2022
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,6 +90,12 @@ jobs:
         run: |
           python tools/release.py smoke "dist/release/worldmap-mcp-companion-${PACKAGE_VERSION}-windows-x64.zip"
           python tools/release.py smoke "dist/release/worldmap-mcp-${PACKAGE_VERSION}.mcpb"
+      # A build attestation for the companion ZIP, which the release mod.json
+      # declares for Cartouche to offer.
+      - name: Attest the companion ZIP
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/release/worldmap-mcp-companion-${{ needs.validate.outputs.version }}-windows-x64.zip
       # The freshly built launcher, whether or not it shipped: a new
       # generation is published from this. See docs/releases.md.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -178,7 +188,14 @@ jobs:
 
           You need your own copy of Wonderdraft 1.1.8.2 on Windows, with
           [Cartouche](https://github.com/thekannen/cartouche), the mod loader
-          for Wonderdraft. Pick one way to connect your AI app:
+          for Wonderdraft. Easiest: in Cartouche, install the Worldmap MCP mod
+          from this release's `mod.json` link and tick **Also install the
+          program** (once the community list has approved it). In the program
+          folder, quit your AI app, run its shortcut (**Connect Claude Code**,
+          **Connect Codex**, **Connect Claude Desktop**, **Connect Cursor** or
+          **Connect VS Code**), then start the app. To update, quit your AI
+          app first, then update the mod in Cartouche. Or pick another way to
+          connect:
 
           - **With uv:** `uv tool install worldmap-mcp` (on PyPI shortly after
             this release), then `worldmap-mcp install` with Wonderdraft closed,

@@ -43,6 +43,7 @@ SERVER_FILES = (
     "captures.py",
     "cli.py",
     "client_config.py",
+    "client_files.py",
     "coast.py",
     "errors.py",
     "handshake.py",
@@ -345,11 +346,15 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write_release_manifest(root: Path, archive: Path, download_url: str | None) -> tuple[Path, str]:
+def write_release_manifest(
+    root: Path, archive: Path, download_url: str | None, companion: Path | None = None
+) -> tuple[Path, str]:
     """The release mod.json beside the mod ZIP (Cartouche's sharing guide): the
     manifest plus "download" and "sha256". Without a URL, "download" is the
     ZIP on the repository's own release (mod.json `repo`, tag v<version>):
-    Cartouche needs it to install from a link."""
+    Cartouche needs it to install from a link. With a companion archive, the
+    manifest also declares it, from the same release as the mod ZIP: Cartouche
+    refuses a companion from any other repository."""
     manifest = json.loads((root / "bridge" / "mod.json").read_text(encoding="utf-8"))
     note = ""
     if download_url is None:
@@ -363,6 +368,20 @@ def write_release_manifest(root: Path, archive: Path, download_url: str | None) 
         raise ValueError(f"--download-url must be a plain https:// address: {download_url}")
     manifest["download"] = download_url
     manifest["sha256"] = sha256(archive)
+    if companion is not None:
+        base = download_url.rpartition("/")[0] + "/"
+        release_base = f"https://github.com/{manifest['repo']}/releases/download/"
+        if not base.startswith(release_base) or parts.query or parts.fragment:
+            raise ValueError(
+                f"The companion is offered from the mod ZIP's own release, so "
+                f"--download-url must be {release_base}<tag>/<file> with no query or "
+                f"fragment: {download_url}"
+            )
+        manifest["companion"] = {
+            "download": base + companion.name,
+            "sha256": sha256(companion),
+            "platform": COMPANION_PLATFORM,
+        }
     path = archive.parent / "mod.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     return path, note
@@ -910,6 +929,9 @@ SHORTCUTS = {
     "Install the bridge": "install",
     "Connect Claude Code": "register claude-code",
     "Connect Codex": "register codex",
+    "Connect Claude Desktop": "register claude-desktop",
+    "Connect Cursor": "register cursor",
+    "Connect VS Code": "register vscode",
     "Check connection": "ping",
 }
 
@@ -1208,10 +1230,8 @@ def build(
         checked = cartouche_validate(mod_zip, find_cartouche(cartouche))
         if checked:
             print(checked)
-        manifest, note = write_release_manifest(root, mod_zip, download_url)
-        if note:
-            print(note)
-        artifacts += [mod_zip, manifest]
+        artifacts.append(mod_zip)
+        companion_archive: Path | None = None
         if companion:
             bundle = freeze_companion(
                 root,
@@ -1233,10 +1253,16 @@ def build(
             if run_smoke:
                 print(f"companion smoke: {len(smoke_companion_archive(archive, root))} tools")
             artifacts.append(archive)
+            companion_archive = archive
             if mcpb:
                 target = out / mcpb_name(version)
                 target.unlink(missing_ok=True)
                 artifacts.append(build_mcpb(archive, out, version, run_smoke))
+        # After the companion exists: the manifest declares its hash.
+        manifest, note = write_release_manifest(root, mod_zip, download_url, companion_archive)
+        if note:
+            print(note)
+        artifacts.append(manifest)
     sums = out / "SHA256SUMS"
     sums.write_text(
         "".join(f"{sha256(p)}  {p.name}\n" for p in artifacts), encoding="utf-8", newline="\n"

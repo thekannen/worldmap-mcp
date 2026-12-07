@@ -34,6 +34,14 @@ Everything the server and the bridge write goes in `%USERPROFILE%\.worldmap-mcp`
 Maps are saved or exported only where you ask, and an existing file is
 replaced only when you allow it.
 
+If you install the Windows program through Cartouche, Cartouche keeps it in
+`%LOCALAPPDATA%\Cartouche\companions\worldmap-mcp` (the mod's "Program
+folder" button opens it). That folder holds the program and its shortcuts, not
+your data. The Claude Desktop and Cursor shortcuts edit that app's config file
+only after showing it and asking, and save a backup beside it first; the
+Claude Code, Codex and VS Code shortcuts use that app's own add command.
+Removing the mod in Cartouche removes its program.
+
 ## Removing it
 
 `worldmap-mcp uninstall --remove` removes the mod through Cartouche. Delete

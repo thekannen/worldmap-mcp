@@ -6,13 +6,49 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import client_config, installer
+from . import client_config, installer, updates
 from .bridge_client import BridgeClient, BridgeError
 from .state_paths import write_token
+
+
+def _confirm_change(assume_yes: bool):
+    """Ask `Change <path>? [y/N]`; no terminal, no answer or EOF mean no."""
+
+    def confirm(path: Path) -> bool:
+        print(f"This will add {client_config.SERVER_NAME} to {path}")
+        if path.exists():
+            print("The file is backed up first; no other entry is changed.")
+        else:
+            print("The file does not exist yet; it will be created.")
+        if assume_yes:
+            return True
+        if not sys.stdin.isatty():
+            return False
+        try:
+            return input(f"Change {path}? [y/N] ").strip().lower() in ("y", "yes")
+        except EOFError:
+            return False
+
+    return confirm
+
+
+def _by_hand(client: str, executable: Path, stream) -> None:
+    """Plain advice for adding the server in the app itself: nothing to paste
+    into a terminal, since a .cmd shim would reread it."""
+    if client == "vscode":
+        print("In VS Code, use the Command Palette: MCP: Add Server.", file=stream)
+    else:
+        print(
+            "Add the server by hand in the app, with its own add command or its settings.",
+            file=stream,
+        )
+    print(f"Name: {client_config.SERVER_NAME}", file=stream)
+    print(f"Command: {executable}", file=stream)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -42,7 +78,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         command.add_argument("dir", type=Path, nargs="?", help=argparse.SUPPRESS)
         command.add_argument("--cartouche", type=Path, help="Cartouche's CLI, if not found")
     register_parser = sub.add_parser("register", help="register this server with an MCP client")
-    register_parser.add_argument("client", choices=["claude-code", "codex"])
+    register_parser.add_argument("client", choices=list(client_config.CLIENTS))
+    register_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="change the app's config file without asking (Claude Desktop, Cursor)",
+    )
     register_parser.add_argument(
         "--executable",
         type=Path,
@@ -62,16 +103,46 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "register":
         executable = (args.executable or Path(sys.argv[0])).resolve()
         try:
-            result = client_config.register_client(args.client, executable)
+            extra = {}
+            if args.client in client_config.FILE_CLIENTS:
+                extra["confirm"] = _confirm_change(args.yes)
+            if args.client == "claude-desktop":
+                for warning in client_config.claude_desktop_warnings():
+                    print(f"warning: {warning}", file=sys.stderr)
+            result = client_config.register_client(args.client, executable, **extra)
         except ValueError as exc:
             print(f"register failed: {exc}", file=sys.stderr)
             return 1
         if result.registered:
+            if result.changed_file:
+                print(f"changed {result.changed_file}")
+                if result.backup:
+                    print(f"backup of the old file: {result.backup}")
+                print("Restart the app, then check that the server is listed.")
             print(f"registered worldmap with {args.client}: {executable}")
             return 0
-        if result.manual_command:
+        if result.declined:
+            print("Nothing was changed. Run again with --yes to change it without asking.")
+            return 1
+        if result.refused_reason:
+            print(f"register failed: {result.refused_reason}.", file=sys.stderr)
+            if args.client == "vscode" or result.manual_command:
+                _by_hand(args.client, executable, sys.stderr)
+            return 1
+        if args.client == "vscode" and not result.client_cli_available:
+            print(
+                "register failed: the `code` command was not found. In VS Code, run "
+                "'Shell Command: Install code command in PATH', or add the server "
+                "with 'MCP: Add Server'.",
+                file=sys.stderr,
+            )
+            return 1
+        if args.client == "vscode":
+            print("Could not register automatically.")
+            _by_hand(args.client, executable, sys.stdout)
+        elif result.manual_command:
             print("Could not register automatically. Run this yourself:")
-            print(" ".join(result.manual_command))
+            print(subprocess.list2cmdline(result.manual_command))
         return 1
     if args.command == "status":
         try:
@@ -82,6 +153,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         except installer.InstallError as exc:
             print(f"status failed: {exc}", file=sys.stderr)
             return 1
+        return 0
+    if args.command == "install" and updates.install_channel() == "cartouche":
+        print(
+            "Cartouche installed this program with the Worldmap MCP mod, so the bridge "
+            "is already installed. Update both from Cartouche."
+        )
+        if args.dev_probes:
+            print(
+                "--dev-probes was not applied. Turn dev probes on from a Python "
+                "install of worldmap-mcp, not from this program."
+            )
         return 0
     if args.command in ("install", "uninstall"):
         try:

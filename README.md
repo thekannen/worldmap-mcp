@@ -19,6 +19,32 @@ You need **Wonderdraft 1.1.8.2** with **[Cartouche](https://github.com/thekannen
 the mod loader for Wonderdraft, installed for it, and an AI app that runs
 local MCP servers, on the same Windows computer.
 
+**From Cartouche:**
+
+1. In Cartouche, install **Worldmap MCP** from the community list.
+2. Cartouche says the mod comes with a separate program. Tick **Also install
+   the program**. Cartouche installs a program only after the list has
+   approved that exact file; until then it installs the mod alone and says
+   the program is waiting for the list's check. The list's approval is not
+   a safety check; the program runs with your permissions when you start it.
+3. Cartouche never starts the program. Select the mod and press **Program
+   folder** in its details pane (the folder is
+   `%LOCALAPPDATA%\Cartouche\companions\worldmap-mcp`).
+4. Quit your AI app, then in that folder run the shortcut for your AI app: **Connect Claude Code**,
+   **Connect Codex**, **Connect Claude Desktop**, **Connect Cursor** or
+   **Connect VS Code**. Claude Desktop and Cursor have no add command, so
+   their shortcuts show the config file they will change, ask first, back it
+   up and touch only their own entry. Claude Code, Codex and VS Code use
+   that app's own add command. The Claude Desktop, Cursor and VS Code
+   connections are untested in those apps. Start the app again afterwards.
+5. Restart Wonderdraft and your AI app, open a map and ask your assistant to
+   build something.
+
+To update, quit your AI app first, then update the mod in Cartouche; once the list has approved the new
+program, Cartouche asks you to install it too.
+
+**Other ways** (the server alone, with uv or as a download):
+
 ```text
 uv tool install worldmap-mcp
 worldmap-mcp install
@@ -26,9 +52,10 @@ worldmap-mcp register claude-code
 ```
 
 `install` adds the bridge to Cartouche as an ordinary mod (close Wonderdraft
-first). `register` also takes `codex`. Then start Wonderdraft, open a map and
-ask your assistant to build something. No uv? Download the Windows program or
-the Claude desktop extension from [Releases](https://github.com/thekannen/worldmap-mcp/releases);
+first). `register` also takes `codex`, `claude-desktop`, `cursor` and
+`vscode`. Then start Wonderdraft, open a map and ask your assistant to build
+something. No uv? Download the Windows program or the Claude desktop
+extension from [Releases](https://github.com/thekannen/worldmap-mcp/releases);
 see [Get started](https://knownframe.com/worldmap-mcp/docs/get-started/).
 
 ## What you can ask for
@@ -106,7 +133,8 @@ software, maps or art. Please buy Wonderdraft and support the artists whose
 asset packs you use.
 
 **Which AI apps work?** Any app that runs local MCP servers: Claude Desktop,
-Claude Code and Codex are set up by `register` or the desktop extension.
+Claude Code, Codex, Claude Desktop, Cursor and VS Code are set up by the
+Connect shortcuts or `register`; Claude Desktop also has the desktop extension.
 
 **Mac or Linux?** Cartouche runs on Windows and Linux; Worldmap MCP is tested
 on Windows.

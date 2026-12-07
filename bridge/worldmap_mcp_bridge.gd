@@ -1,6 +1,6 @@
 extends Node
 
-const BRIDGE_VERSION = "0.2.0"
+const BRIDGE_VERSION = "0.3.0"
 const PROTOCOL_VERSION = 2
 const HOST = "127.0.0.1"
 const DEFAULT_PORT = 8797
@@ -1214,10 +1214,10 @@ func _cmd_add_label(g, canvas, req):
 	var previous_tool = _oget(canvas, "current_tool")
 	var saved_size = _oget(labels, "size")
 	var saved_color = _oget(labels, "color")
-	# `instance` keeps naming the previous label, which may since have been
-	# freed by an undo: compare pointers only, never dereference the old one.
-	var old_instance = _oget(labels, "instance")
-	var children = labels.get_child_count()
+
+	var before_ids = {}
+	for child in labels.get_children():
+		before_ids[child.get_instance_id()] = true
 	canvas.on_label()
 	if size != null:
 		labels.set("size", int(size))
@@ -1226,8 +1226,13 @@ func _cmd_add_label(g, canvas, req):
 	labels.create_label(Vector2(x, y))
 	labels.set("size", saved_size)
 	labels.set("color", saved_color)
-	var label = _oget(labels, "instance")
-	if typeof(label) != TYPE_OBJECT or label == null or label == old_instance or labels.get_child_count() != children + 1:
+	var label = null
+	var added = 0
+	for child in labels.get_children():
+		if not before_ids.has(child.get_instance_id()):
+			label = child
+			added += 1
+	if label == null or added != 1 or _oget(labels, "instance") != label:
 		canvas.unset_tool()
 		if typeof(previous_tool) == TYPE_OBJECT and previous_tool != null and previous_tool != labels:
 			canvas.set_tool(previous_tool)

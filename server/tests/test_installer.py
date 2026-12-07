@@ -448,3 +448,30 @@ def test_skills_need_the_mod_to_be_ours(cartouche):
         json.dumps({"id": "someone-else", "version": "9.0.0"}), encoding="utf-8"
     )
     assert installer.skills_root() == installer.skills_payload_root()
+
+
+def test_install_shortcut_under_cartouche_does_nothing(monkeypatch, capsys):
+    from worldmap_mcp import cli, updates
+
+    monkeypatch.setattr(updates, "install_channel", lambda *a, **k: "cartouche")
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("the installer must not run")
+
+    monkeypatch.setattr(installer, "install", refuse)
+    assert cli.main(["install"]) == 0
+    assert capsys.readouterr().out.strip() == (
+        "Cartouche installed this program with the Worldmap MCP mod, so the bridge "
+        "is already installed. Update both from Cartouche."
+    )
+
+
+def test_install_shortcut_under_cartouche_says_dev_probes_were_not_applied(monkeypatch, capsys):
+    from worldmap_mcp import cli, updates
+
+    monkeypatch.setattr(updates, "install_channel", lambda *a, **k: "cartouche")
+    monkeypatch.setattr(installer, "install", lambda *a, **k: 1 / 0)
+    assert cli.main(["install", "--dev-probes"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("Cartouche installed this program")
+    assert "--dev-probes was not applied" in " ".join(lines[1:])

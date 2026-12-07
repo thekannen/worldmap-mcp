@@ -105,6 +105,33 @@ def downloads(version: str) -> dict:
     }
 
 
+def cartouche_root() -> Path | None:
+    """The folder Cartouche keeps companion programs in, as it chooses it.
+
+    CARTOUCHE_COMPANION_DIR when set to an absolute path, else
+    %LOCALAPPDATA%/Cartouche/companions; a relative or empty value is ignored.
+    """
+    chosen = os.environ.get("CARTOUCHE_COMPANION_DIR", "").strip()
+    if chosen and Path(chosen).is_absolute():
+        return Path(chosen)
+    local = os.environ.get("LOCALAPPDATA", "").strip()
+    if local and Path(local).is_absolute():
+        return Path(local) / "Cartouche" / "companions"
+    return None
+
+
+def _inside_cartouche(executable: str) -> bool:
+    root = cartouche_root()
+    if root is None:
+        return False
+    try:
+        # Windows paths compare without case.
+        program = Path(os.path.normcase(Path(executable).resolve()))
+        return program.is_relative_to(os.path.normcase(root.resolve()))
+    except (OSError, ValueError):
+        return False
+
+
 def install_channel(
     executable: str | None = None, *, package: Path | None = None, prefix: Path | None = None
 ) -> str:
@@ -118,6 +145,9 @@ def install_channel(
     if "Claude Extensions" in Path(executable or sys.executable).parts:
         return "claude-desktop-extension"
     if getattr(sys, "frozen", False):
+        # Cartouche keeps (and updates) the program when it put it there.
+        if _inside_cartouche(str(executable or sys.executable)):
+            return "cartouche"
         return "download"
     if not {"site-packages", "dist-packages"} & set(Path(package or __file__).parts):
         return "download"
@@ -146,7 +176,14 @@ def notice(installed: str, newest: str | None, channel: str | None = None) -> di
         "pipx": "run `pipx upgrade worldmap-mcp`",
         "pip": f'run `"{sys.executable}" -m pip install --upgrade worldmap-mcp`',
     }.get(channel)
-    if channel == "claude-desktop-extension":
+    if channel == "cartouche":
+        how = (
+            "Quit your AI app, then update the Worldmap MCP mod in Cartouche and accept "
+            "its offer to install the new program. If Cartouche says the program is "
+            "waiting for the list's check, it will offer it later. Then restart "
+            "Wonderdraft and your AI app."
+        )
+    elif channel == "claude-desktop-extension":
         how = (
             f"Download worldmap-mcp-{newest}.mcpb from {RELEASES_URL} and open it "
             "to update the extension in Claude Desktop. Then update the Worldmap MCP "

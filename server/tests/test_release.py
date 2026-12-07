@@ -648,7 +648,10 @@ def test_write_shortcuts_run_the_companion_beside_them(tmp_path):
     assert shortcuts == [
         "Check connection.cmd",
         "Connect Claude Code.cmd",
+        "Connect Claude Desktop.cmd",
         "Connect Codex.cmd",
+        "Connect Cursor.cmd",
+        "Connect VS Code.cmd",
         "Install the bridge.cmd",
     ]
     text = (bundle / "Connect Claude Code.cmd").read_bytes()
@@ -722,3 +725,45 @@ def test_build_refuses_impossible_combinations(tmp_path):
     # Off Windows the companion is refused before its bootloader is checked.
     with pytest.raises(ValueError, match="stock" if sys.platform == "win32" else "Windows only"):
         release.build(REPO, tmp_path, companion=True, stock_bootloader=True, tag="v0.0.0")
+
+
+def test_release_manifest_declares_the_companion(tmp_path):
+    # Cartouche offers the companion from the release mod.json: same tag URL
+    # base as the mod ZIP, the file's hash, and the platform it runs on.
+    archive = release.build_mod_zip(REPO, tmp_path)
+    version = release.check_versions(REPO)
+    companion = tmp_path / release.companion_name(version)
+    companion.write_bytes(b"companion bytes")
+    path, _ = release.write_release_manifest(REPO, archive, None, companion)
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written["companion"] == {
+        "download": (
+            f"https://github.com/thekannen/worldmap-mcp/releases/download/v{version}/"
+            f"{companion.name}"
+        ),
+        "sha256": release.sha256(companion),
+        "platform": "windows-x64",
+    }
+
+
+def test_release_manifest_without_companion_has_none(tmp_path):
+    archive = release.build_mod_zip(REPO, tmp_path)
+    path, _ = release.write_release_manifest(REPO, archive, None)
+    assert "companion" not in json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    ["?token=1", "#frag", ""],
+)
+def test_release_manifest_refuses_a_companion_url_off_the_repositorys_release(tmp_path, suffix):
+    archive = release.build_mod_zip(REPO, tmp_path)
+    companion = tmp_path / "companion.zip"
+    companion.write_bytes(b"x")
+    base = "https://github.com/thekannen/worldmap-mcp/releases/download/v0.0.1/"
+    if suffix:
+        url = base + archive.name + suffix
+    else:
+        url = "https://example.com/dl/" + archive.name
+    with pytest.raises(ValueError, match="companion"):
+        release.write_release_manifest(REPO, archive, url, companion)
