@@ -183,6 +183,53 @@ def test_carve_river_sends_widths_and_seed(monkeypatch):
         server.carve_river([[0, 0], [50, 0]], width=4, widths=[3, 4])
 
 
+# --- Thin rivers: the smallest width is the river tool's, read live ----------------
+
+
+@pytest.mark.parametrize("smallest", [1, 2])
+def test_carve_river_leaves_the_width_floor_to_the_live_river_tool(monkeypatch, smallest):
+    # No 2 px floor in the server: width 1 reaches the bridge, which takes it
+    # when the river tool's minimum is 1 (Thin Rivers) and refuses it at 2.
+    def reply(**params):
+        given = params.get("widths") or [params.get("width", smallest)]
+        if min(given) < smallest:
+            raise errors.BridgeCommandError(f"width must be from {smallest} to 16")
+        return {"points": 2, "steps_before": 1, **params}
+
+    p = Probe({"carve_river": reply})
+    monkeypatch.setattr(server, "_probe", p)
+    monkeypatch.setattr(server, "_frame", lambda *a, **k: None)
+    monkeypatch.setattr(server, "_wait_one_step", lambda *a, **k: None)
+    if smallest == 1:
+        assert server.carve_river([[0, 0], [50, 0]], width=1)["width"] == 1
+        assert server.carve_river([[0, 0], [50, 0]], widths=[1, 3])["widths"] == [1, 3]
+        assert p.sent("carve_river")["widths"] == [1, 3]
+    else:
+        with pytest.raises(errors.BridgeCommandError, match="from 2 to 16"):
+            server.carve_river([[0, 0], [50, 0]], width=1)
+        with pytest.raises(errors.BridgeCommandError, match="from 2 to 16"):
+            server.carve_river([[0, 0], [50, 0]], widths=[1, 3])
+        assert server.carve_river([[0, 0], [50, 0]], width=2)["width"] == 2
+
+
+@pytest.mark.parametrize("smallest", [1, 2])
+def test_get_status_reports_the_river_width_range(monkeypatch, smallest):
+    status = {"map_open": True, "river_width": {"min": smallest, "max": 16}}
+    monkeypatch.setattr(server, "_probe", Probe({"status": status}))
+    monkeypatch.setattr(server.updates, "available", lambda: None)
+    assert server.get_status()["river_width"] == {"min": smallest, "max": 16}
+
+
+def test_river_width_docs_point_at_the_live_range():
+    for text in (
+        server.get_status.__doc__,
+        str(server.carve_river.__annotations__["width"]),
+        str(server.carve_river.__annotations__["widths"]),
+    ):
+        assert "river_width" in text, text
+    assert "2 to 16;" not in str(server.carve_river.__annotations__["width"])
+
+
 # --- E9 coast snapping --------------------------------------------------------------
 
 SQUARE_COAST = [[100.0, 100.0], [300.0, 100.0], [300.0, 300.0], [100.0, 300.0]]

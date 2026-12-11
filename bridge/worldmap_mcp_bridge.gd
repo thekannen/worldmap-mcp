@@ -1,6 +1,6 @@
 extends Node
 
-const BRIDGE_VERSION = "0.3.0"
+const BRIDGE_VERSION = "0.3.1"
 const PROTOCOL_VERSION = 2
 const HOST = "127.0.0.1"
 const DEFAULT_PORT = 8797
@@ -680,9 +680,22 @@ func _cmd_status(g, canvas):
 		"dialog": _open_dialog() if _open_dialog() != "" else null,
 
 		"undo_limit": _undo_limit(canvas),
+		# The river tool's own width range in map pixels, read live: the
+		# smallest is 2, or lower when a mod lowers it (Thin Rivers: 1).
+		"river_width": _river_width(canvas),
 
 		"mods": _mods_view(),
 	})
+
+# {min, max} of the river tool's width, or null without one. carve_river
+# takes widths in this range.
+func _river_width(canvas):
+	if not canvas.has_node("Rasterizer_Tools/River_Tool"):
+		return null
+	var river = canvas.get_node("Rasterizer_Tools/River_Tool")
+	if not _has_property(river, "min_size") or not _has_property(river, "max_size"):
+		return null
+	return {"min": float(_oget(river, "min_size")), "max": float(_oget(river, "max_size"))}
 
 func _undo_limit(canvas):
 	var history = _oget(canvas, "history") if _has_property(canvas, "history") else null
@@ -2129,6 +2142,13 @@ func _cmd_carve_river(g, canvas, req):
 	if _dget(req, "width", null) != null and _dget(req, "widths", null) != null:
 		return _err("pass width or widths, not both")
 
+	var width_range = _river_width(canvas)
+	var low = 2.0 if width_range == null else width_range["min"]
+	var high = 16.0 if width_range == null else width_range["max"]
+	var one_width = _dget(req, "width", null)
+	if one_width != null and (typeof(one_width) == TYPE_INT or typeof(one_width) == TYPE_REAL) and (one_width < low or one_width > high):
+		return _err("width must be from %s to %s (the river tool's range here)" % [low, high])
+
 	var river_options = []
 	var river_panel_path = PANELS_PATH + "/River_Panel"
 	for key in RIVER_OPTIONS.keys():
@@ -2167,8 +2187,6 @@ func _cmd_carve_river(g, canvas, req):
 		var raw_widths = _dget(req, "widths", null)
 		if typeof(raw_widths) != TYPE_ARRAY or raw_widths.size() != got[1].size():
 			return _err("widths must be a list with one width per point (%d)" % got[1].size())
-		var low = float(_oget(river, "min_size")) if _has_property(river, "min_size") else 2.0
-		var high = float(_oget(river, "max_size")) if _has_property(river, "max_size") else 16.0
 		if not _has_property(river, "end_size") or not river.has_method("set_size"):
 			return _err("Wonderdraft changed: the river tool has no end_size or set_size")
 		widths = [float(raw_widths[0])]
@@ -2176,7 +2194,7 @@ func _cmd_carve_river(g, canvas, req):
 		for i in range(raw_widths.size()):
 			var w = raw_widths[i]
 			if (typeof(w) != TYPE_INT and typeof(w) != TYPE_REAL) or w < low or w > high:
-				return _err("each width must be from %s to %s" % [low, high])
+				return _err("each width must be from %s to %s (the river tool's range here)" % [low, high])
 			if i > 0 and got[1][i].distance_squared_to(last_kept) >= RIVER_MIN_SQUARE:
 				widths.append(float(w))
 				last_kept = got[1][i]
@@ -7936,7 +7954,9 @@ func _on_undo_ai_step():
 const CARTOUCHE_ROOT = "/root/Cartouche"
 const UVTT_MOD = "uvtt-export"
 const LAYERS_MOD = "advanced-layers"
-const OTHER_MODS = ["uvtt-export", "advanced-layers"]
+# Thin Rivers needs no calls: it lowers the river tool's smallest width, which
+# carve_river and status read live. Listed so status shows whether it is on.
+const OTHER_MODS = ["uvtt-export", "advanced-layers", "thin-rivers"]
 # A path on symbol layer n (-5 to 5) draws at depth 500 + n, the depth
 # Advanced Layers gives it: above lower layers' symbols, under its own and
 # higher ones. 0 and 999 stay Wonderdraft's own "under" and "over symbols".

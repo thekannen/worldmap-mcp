@@ -428,7 +428,10 @@ def get_status() -> dict:
     resume, never work around it), keep_captures and verbose. Only the user changes
     them, except verbose (set_verbose). `mods`: the optional Cartouche mods the
     tools can use (uvtt-export for export_uvtt, advanced-layers for path layers'
-    eyes and layer_presets), each null when it is off. update_available, when a
+    eyes and layer_presets, thin-rivers for 1 px rivers), each null when it is
+    off. `river_width`: carve_river's width range {min, max}, read live from the
+    river tool: min is 2, or 1 when a mod such as Thin Rivers allows thinner
+    rivers. update_available, when a
     newer release is out, says how to update."""
     return _with_update_notice(_probe("status"))
 
@@ -1316,7 +1319,12 @@ def carve_river(
     ],
     width: Annotated[
         float | None,
-        Field(description="River width, 2 to 16; omit to keep the River panel's setting."),
+        Field(
+            description=(
+                "River width, from get_status river_width.min (2, or 1 with a mod that "
+                "allows thinner rivers) to 16; omit to keep the River panel's setting."
+            )
+        ),
     ] = None,
     roughness: Annotated[
         int | None,
@@ -1339,7 +1347,8 @@ def carve_river(
         list[float] | None,
         Field(
             description=(
-                "One width per point, 2 to 16 each, instead of width: each stretch "
+                "One width per point, each in get_status river_width (2 to 16, or 1 "
+                "to 16 with a mod that allows thinner rivers), instead of width: each stretch "
                 "tapers from the width at its start to the width at its end (the first "
                 "is used only without fade_in). Thin at the source, wide at the mouth. "
                 "The River panel keeps its own width."

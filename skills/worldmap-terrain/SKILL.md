@@ -103,6 +103,9 @@ larger river. They merge, never split, and never cross a spine.
    ending exactly on the coast at the head of a bay. `widths` gives one
    width per point, rising from 2 at the source to 8-12 at the mouth, so the
    river grows as it gathers water (one `width` for all reads as a canal).
+   The smallest width is `get_status` `river_width.min`: 2, or 1 when a mod
+   that allows thinner rivers (such as Thin Rivers) is on. With 1, start
+   sources and small streams at 1; widths below the minimum are refused.
    Meander more in the lowland half: if needed, carve the lowland stretch as
    its own call with `meander=0.5-0.6` continuing from the last point.
 3. Tributaries: `carve_river` with `width` 2-3 smaller than the river they

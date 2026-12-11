@@ -1,6 +1,6 @@
 [project]
 name = "worldmap-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "Unofficial MCP server for Wonderdraft: drives a running Wonderdraft from an AI assistant"
 # The package index page. License texts must sit beside this file to be
 # packaged, so LICENSE and NOTICE.md here are copies of the repository's.

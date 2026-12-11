@@ -103,6 +103,7 @@ Optional. When these mods are loaded, your assistant uses them too.
 |---|---|
 | [UVTT Export](https://github.com/thekannen/uvtt-export) | Exports the map as a Universal VTT file (`.dd2vtt`) for virtual tabletops. |
 | [Advanced Layers](https://github.com/thekannen/advanced-layers) | Puts roads and rivers on symbol layers, so hiding a layer hides its paths too, and applies, saves, renames and deletes your layer presets. |
+| [Thin Rivers](https://github.com/thekannen/thin-rivers) | Carves rivers and streams down to 1 px wide, below Wonderdraft's usual 2 px. |
 
 ## Inside Wonderdraft
 

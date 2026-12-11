@@ -2,6 +2,15 @@
 
 Versions follow major.minor.patch.
 
+## 0.3.1 — 2026-12-11
+
+- Works with the Thin Rivers mod: `carve_river` takes widths down to the
+  river tool's own smallest width, read live from Wonderdraft: 2 px as it
+  ships, 1 px with Thin Rivers on. Widths below it are refused with the
+  range. `get_status` reports it as `river_width`, and lists `thin-rivers`
+  under `mods`. The terrain skill starts sources and streams at 1 px when
+  thin rivers are available.
+
 ## 0.3.0 — 2026-12-06
 
 - Install from Cartouche (1.1.0 or later): the mod comes with the Windows
