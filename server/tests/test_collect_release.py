@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -16,21 +17,48 @@ spec.loader.exec_module(collect_release)
 VERSION = "1.2.3"
 
 
+BASE = f"https://github.com/thekannen/worldmap-mcp/releases/download/v{VERSION}/"
+MOD_ZIP = f"worldmap-mcp-{VERSION}.zip"
+
+
+def _windows_manifest() -> bytes:
+    """The Windows job's release mod.json: its own companion only."""
+    windows = f"worldmap-mcp-companion-{VERSION}-windows-x64.zip"
+    build = {
+        "download": BASE + windows,
+        "sha256": hashlib.sha256(windows.encode()).hexdigest(),
+        "platform": "windows-x64",
+    }
+    manifest = {
+        "id": "worldmap-mcp",
+        "version": VERSION,
+        "repo": "thekannen/worldmap-mcp",
+        "download": BASE + MOD_ZIP,
+        "sha256": hashlib.sha256(MOD_ZIP.encode()).hexdigest(),
+        "companion": build,
+        "companions": [build],
+    }
+    return json.dumps(manifest, indent=2).encode()
+
+
 def _source(tmp_path: Path, skip: str | None = None, extra: str | None = None) -> Path:
-    source = tmp_path / "artifacts" / "windows-x64"
-    source.mkdir(parents=True)
+    artifacts = tmp_path / "artifacts"
     for name in collect_release.asset_names(VERSION):
-        if name != skip:
-            (source / name).write_bytes(name.encode())
+        if name == skip:
+            continue
+        path = collect_release.asset_source(artifacts, VERSION, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(_windows_manifest() if name == "mod.json" else name.encode())
     if extra:
-        (source / extra).write_bytes(b"extra")
-    return source.parent
+        (artifacts / "windows-x64" / extra).write_bytes(b"extra")
+    return artifacts
 
 
 def test_asset_names_are_every_download_of_a_release():
     assert collect_release.asset_names(VERSION) == [
         "worldmap-mcp-1.2.3.mcpb",
         "worldmap-mcp-companion-1.2.3-windows-x64.zip",
+        "worldmap-mcp-companion-1.2.3-macos-arm64.zip",
         "worldmap_mcp-1.2.3-py3-none-any.whl",
         "worldmap_mcp-1.2.3.tar.gz",
         "worldmap-mcp-1.2.3.zip",
@@ -45,7 +73,40 @@ def test_collect_copies_the_assets_and_writes_their_checksums(tmp_path):
     assert sorted(p.name for p in out.iterdir()) == sorted([*names, "SHA256SUMS"])
     sums = (out / "SHA256SUMS").read_text(encoding="utf-8")
     for name in names:
-        assert f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n" in sums
+        digest = hashlib.sha256((out / name).read_bytes()).hexdigest()
+        assert f"{digest}  {name}\n" in sums
+    for name in names[1:-1]:
+        assert (out / name).read_bytes() == name.encode()
+
+
+def test_collect_declares_every_companion_build_in_mod_json(tmp_path):
+    out = tmp_path / "release"
+    collect_release.collect(_source(tmp_path), out, VERSION)
+    manifest = json.loads((out / "mod.json").read_text(encoding="utf-8"))
+    builds = manifest["companions"]
+    assert [b["platform"] for b in builds] == ["windows-x64", "macos-arm64"]
+    for build in builds:
+        name = build["download"].removeprefix(BASE)
+        assert (out / name).is_file()
+        assert build["sha256"] == hashlib.sha256((out / name).read_bytes()).hexdigest()
+    # The Windows build stays in "companion", the field Cartouche 1.2.0 reads.
+    assert manifest["companion"] == builds[0]
+
+
+def test_collect_refuses_a_mac_build_missing_from_its_folder(tmp_path):
+    with pytest.raises(ValueError, match="macos-arm64"):
+        collect_release.collect(
+            _source(tmp_path, skip=f"worldmap-mcp-companion-{VERSION}-macos-arm64.zip"),
+            tmp_path / "out",
+            VERSION,
+        )
+
+
+def test_collect_refuses_a_mod_json_for_another_mod_zip(tmp_path):
+    source = _source(tmp_path)
+    (source / "windows-x64" / MOD_ZIP).write_bytes(b"other bytes")
+    with pytest.raises(ValueError, match="sha256"):
+        collect_release.collect(source, tmp_path / "out", VERSION)
 
 
 def test_collect_refuses_a_missing_asset(tmp_path):

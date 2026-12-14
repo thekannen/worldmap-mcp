@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import sys
 import threading
@@ -96,28 +97,54 @@ def latest(now: datetime | None = None, *, fetch=fetch_latest) -> str | None:
     return version
 
 
-def downloads(version: str) -> dict:
-    """Direct links to one release's Windows program and checksums."""
+def companion_platform(system: str | None = None, machine: str | None = None) -> str:
+    """The release's program build for this computer (Cartouche's platform
+    names): windows-x64, macos-arm64, macos-x64 or linux-x64."""
+    system = system if system is not None else sys.platform
+    machine = (machine if machine is not None else platform.machine()).lower()
+    arm = machine in {"arm64", "aarch64"}
+    if system.startswith("win"):
+        return "windows-x64"
+    if system == "darwin":
+        return "macos-arm64" if arm else "macos-x64"
+    return "linux-x64"
+
+
+def downloads(version: str, platform_name: str | None = None) -> dict:
+    """Direct links to one release's program for this computer and its checksums."""
     base = f"{PROJECT_URL}/releases/download/v{version}"
+    build = platform_name or companion_platform()
     return {
-        "companion": f"{base}/worldmap-mcp-companion-{version}-windows-x64.zip",
+        "companion": f"{base}/worldmap-mcp-companion-{version}-{build}.zip",
         "checksums": f"{base}/SHA256SUMS",
     }
 
 
-def cartouche_root() -> Path | None:
+def _absolute_env(name: str) -> Path | None:
+    value = os.environ.get(name, "").strip()
+    return Path(value) if value and Path(value).is_absolute() else None
+
+
+def cartouche_root(system: str | None = None) -> Path | None:
     """The folder Cartouche keeps companion programs in, as it chooses it.
 
-    CARTOUCHE_COMPANION_DIR when set to an absolute path, else
-    %LOCALAPPDATA%/Cartouche/companions; a relative or empty value is ignored.
+    CARTOUCHE_COMPANION_DIR when set to an absolute path; else, on Windows,
+    %LOCALAPPDATA%/Cartouche/companions, and on macOS and Linux
+    $XDG_DATA_HOME/cartouche/companions or ~/.local/share/cartouche/companions
+    ($HOME). A relative or empty value is ignored.
     """
-    chosen = os.environ.get("CARTOUCHE_COMPANION_DIR", "").strip()
-    if chosen and Path(chosen).is_absolute():
-        return Path(chosen)
-    local = os.environ.get("LOCALAPPDATA", "").strip()
-    if local and Path(local).is_absolute():
-        return Path(local) / "Cartouche" / "companions"
-    return None
+    chosen = _absolute_env("CARTOUCHE_COMPANION_DIR")
+    if chosen is not None:
+        return chosen
+    system = system if system is not None else sys.platform
+    if system.startswith("win"):
+        local = _absolute_env("LOCALAPPDATA")
+        return local / "Cartouche" / "companions" if local else None
+    data = _absolute_env("XDG_DATA_HOME")
+    if data is not None:
+        return data / "cartouche" / "companions"
+    home = _absolute_env("HOME")
+    return home / ".local" / "share" / "cartouche" / "companions" if home else None
 
 
 def _inside_cartouche(executable: str) -> bool:
@@ -137,8 +164,8 @@ def install_channel(
 ) -> str:
     """How this server was installed, from where it runs.
 
-    Claude Desktop keeps extensions under `Claude Extensions`; the Windows
-    program is a frozen executable; a Python package is upgraded by the tool
+    Claude Desktop keeps extensions under `Claude Extensions`; the program
+    (Windows, macOS, Linux) is a frozen executable; a Python package is upgraded by the tool
     that installed it. `package` is this module's file and `prefix` its Python
     environment; a source checkout, outside site-packages, counts as a download.
     """
@@ -194,7 +221,7 @@ def notice(installed: str, newest: str | None, channel: str | None = None) -> di
     else:
         files = result["downloads"] = downloads(str(newest))
         how = (
-            f"Download the Windows program, {files['companion']} (checksums: "
+            f"Download the program for this computer, {files['companion']} (checksums: "
             f"{files['checksums']}) and replace the old program folder with it. Then "
             "close Wonderdraft, run its Install the bridge shortcut, which updates the "
             "Worldmap MCP mod in Cartouche, and start Wonderdraft again."

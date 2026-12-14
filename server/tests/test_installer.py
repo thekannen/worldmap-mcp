@@ -475,3 +475,37 @@ def test_install_shortcut_under_cartouche_says_dev_probes_were_not_applied(monke
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("Cartouche installed this program")
     assert "--dev-probes was not applied" in " ".join(lines[1:])
+
+
+# The real check: the autouse fixture replaces it in every test.
+WONDERDRAFT_RUNNING = installer.wonderdraft_running
+
+
+@pytest.mark.parametrize(
+    ("system", "args"),
+    [
+        ("darwin", ["pgrep", "-a", "-i", "^wonderdraft"]),
+        ("linux", ["pgrep", "-i", "^wonderdraft"]),
+    ],
+)
+def test_wonderdraft_running_asks_pgrep_off_windows(monkeypatch, system, args):
+    # As Cartouche asks: macOS's pgrep needs -a to see its own ancestors.
+    asked = []
+    found = {"code": 0}
+
+    def run(command, **kwargs):
+        asked.append(command)
+        return subprocess.CompletedProcess(command, found["code"], b"", b"")
+
+    monkeypatch.setattr(installer.sys, "platform", system)
+    monkeypatch.setattr(installer.subprocess, "run", run)
+    assert WONDERDRAFT_RUNNING() is True
+    found["code"] = 1
+    assert WONDERDRAFT_RUNNING() is False
+    assert asked == [args, args]
+
+    def missing(command, **kwargs):
+        raise FileNotFoundError(command[0])
+
+    monkeypatch.setattr(installer.subprocess, "run", missing)
+    assert WONDERDRAFT_RUNNING() is False

@@ -7,7 +7,8 @@ expect. Work on a map you can afford to lose, and save often.
 
 - **Windows and Wonderdraft 1.1.8.2**, with Cartouche. Other Wonderdraft
   versions are untested; after a Wonderdraft update, Cartouche switches mods
-  off until they list the new version.
+  off until they list the new version. The program also comes for Macs with
+  Apple silicon (not Intel Macs), untested with Wonderdraft on a Mac.
 - **Some tools need Wonderdraft's window to be drawing.** While it is
   minimised, the screen is locked or asleep, or a remote desktop is not on
   screen, these are refused: drawing land with the lasso (`fill_land`,

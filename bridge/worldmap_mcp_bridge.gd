@@ -1,6 +1,6 @@
 extends Node
 
-const BRIDGE_VERSION = "0.3.1"
+const BRIDGE_VERSION = "0.4.0"
 const PROTOCOL_VERSION = 2
 const HOST = "127.0.0.1"
 const DEFAULT_PORT = 8797

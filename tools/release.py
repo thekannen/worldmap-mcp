@@ -20,9 +20,11 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import queue
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import sysconfig
@@ -77,7 +79,11 @@ ARCHIVE_TEXT = ("INSTALL.txt", "LICENSE", "NOTICE.md", "CHANGELOG.md")
 PACKAGE_TEXTS = ("README.md", "LICENSE", "NOTICE.md")
 # The companion: its command, executable and archive names.
 COMPANION = "worldmap-mcp"
-COMPANION_PLATFORM = "windows-x64"
+# The platforms a companion may be built for: Cartouche's names, which a
+# release mod.json's "companions" entries carry. Each build is made on its own
+# platform; macos-universal is accepted in a manifest but not built here.
+WINDOWS_PLATFORM = "windows-x64"
+COMPANION_PLATFORMS = (WINDOWS_PLATFORM, "linux-x64", "macos-arm64", "macos-x64", "macos-universal")
 # The public repository, where releases and pinned launchers are published.
 PUBLIC_REPO = "thekannen/worldmap-mcp"
 EXPECTED_TOOLS = {
@@ -346,15 +352,63 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def companion_platform(archive: Path) -> str:
+    """The platform a companion ZIP's name says it is for."""
+    match = re.fullmatch(
+        rf"{re.escape(COMPANION)}-companion-{VERSION_RE}-([a-z0-9-]+)\.zip", archive.name
+    )
+    if match is None or match.group(1) not in COMPANION_PLATFORMS:
+        raise ValueError(f"{archive.name} is not a companion ZIP for a known platform")
+    return match.group(1)
+
+
+def declare_companions(manifest: dict, archives: list[Path]) -> None:
+    """Declare companion builds in a release manifest whose "download" is set.
+
+    "companions" lists every build, one per platform (Cartouche 1.2.1 offers
+    the one for the computer it runs on). The Windows build also goes in the
+    single "companion" field, the only one Cartouche 1.2.0 reads. Each comes
+    from the mod ZIP's own release: Cartouche refuses a companion from any
+    other repository.
+    """
+    download_url = manifest["download"]
+    parts = urlsplit(download_url)
+    base = download_url.rpartition("/")[0] + "/"
+    release_base = f"https://github.com/{manifest['repo']}/releases/download/"
+    if not base.startswith(release_base) or parts.query or parts.fragment:
+        raise ValueError(
+            f"The companion is offered from the mod ZIP's own release, so "
+            f"--download-url must be {release_base}<tag>/<file> with no query or "
+            f"fragment: {download_url}"
+        )
+    builds = []
+    for archive in archives:
+        build = {
+            "download": base + archive.name,
+            "sha256": sha256(archive),
+            "platform": companion_platform(archive),
+        }
+        if any(other["platform"] == build["platform"] for other in builds):
+            raise ValueError(f"two companion builds for {build['platform']}")
+        builds.append(build)
+    builds.sort(key=lambda build: COMPANION_PLATFORMS.index(build["platform"]))
+    manifest.pop("companion", None)
+    manifest.pop("companions", None)
+    windows = [build for build in builds if build["platform"] == WINDOWS_PLATFORM]
+    if windows:
+        manifest["companion"] = windows[0]
+    if builds:
+        manifest["companions"] = builds
+
+
 def write_release_manifest(
-    root: Path, archive: Path, download_url: str | None, companion: Path | None = None
+    root: Path, archive: Path, download_url: str | None, companions: list[Path] | None = None
 ) -> tuple[Path, str]:
     """The release mod.json beside the mod ZIP (Cartouche's sharing guide): the
     manifest plus "download" and "sha256". Without a URL, "download" is the
     ZIP on the repository's own release (mod.json `repo`, tag v<version>):
-    Cartouche needs it to install from a link. With a companion archive, the
-    manifest also declares it, from the same release as the mod ZIP: Cartouche
-    refuses a companion from any other repository."""
+    Cartouche needs it to install from a link. With companion archives, the
+    manifest also declares them (declare_companions)."""
     manifest = json.loads((root / "bridge" / "mod.json").read_text(encoding="utf-8"))
     note = ""
     if download_url is None:
@@ -368,23 +422,18 @@ def write_release_manifest(
         raise ValueError(f"--download-url must be a plain https:// address: {download_url}")
     manifest["download"] = download_url
     manifest["sha256"] = sha256(archive)
-    if companion is not None:
-        base = download_url.rpartition("/")[0] + "/"
-        release_base = f"https://github.com/{manifest['repo']}/releases/download/"
-        if not base.startswith(release_base) or parts.query or parts.fragment:
-            raise ValueError(
-                f"The companion is offered from the mod ZIP's own release, so "
-                f"--download-url must be {release_base}<tag>/<file> with no query or "
-                f"fragment: {download_url}"
-            )
-        manifest["companion"] = {
-            "download": base + companion.name,
-            "sha256": sha256(companion),
-            "platform": COMPANION_PLATFORM,
-        }
+    if companions:
+        declare_companions(manifest, companions)
     path = archive.parent / "mod.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     return path, note
+
+
+def fresh_venv(environment: Path) -> None:
+    """A new environment with pip. It links to the interpreter on macOS and
+    Linux, as `python -m venv` does: a copied interpreter of a relocatable
+    Python (uv's, for one) cannot find its own library."""
+    venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt").create(environment)
 
 
 def _env_python(environment: Path) -> Path:
@@ -744,8 +793,27 @@ def check_windows_launcher(executable: Path, pin: dict) -> None:
             raise ValueError(f"shipped launcher {digest} is not the pinned {pin['sha256']}")
 
 
-def companion_name(version: str) -> str:
-    return f"{COMPANION}-companion-{version}-{COMPANION_PLATFORM}.zip"
+def host_platform(system: str | None = None, machine: str | None = None) -> str:
+    """The companion platform this computer builds: Cartouche's name for it."""
+    system = system if system is not None else sys.platform
+    machine = (machine if machine is not None else platform.machine()).lower()
+    arch = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine)
+    if system.startswith("win") and arch == "x64":
+        return WINDOWS_PLATFORM
+    if system == "darwin" and arch is not None:
+        return f"macos-{arch}"
+    if system.startswith("linux") and arch == "x64":
+        return "linux-x64"
+    raise ValueError(f"no companion build for {system} on {machine}")
+
+
+def companion_name(version: str, platform_name: str = WINDOWS_PLATFORM) -> str:
+    return f"{COMPANION}-companion-{version}-{platform_name}.zip"
+
+
+def executable_name(platform_name: str) -> str:
+    """The companion's program file: an .exe on Windows only."""
+    return f"{COMPANION}.exe" if platform_name == WINDOWS_PLATFORM else COMPANION
 
 
 # Smoke tests. They speak MCP's JSON-RPC over stdio themselves, so the Python
@@ -858,7 +926,7 @@ def smoke(wheel: Path, root: Path = ROOT) -> set[str]:
     and list the server's tools."""
     with tempfile.TemporaryDirectory(prefix="wd-mcp-smoke-") as temporary:
         environment = Path(temporary) / "venv"
-        venv.EnvBuilder(with_pip=True).create(environment)
+        fresh_venv(environment)
         python = _env_python(environment)
         # The locked pip first: an older one refuses a hash-checked wheel URL.
         locked_pip = Path(temporary) / "pip-requirement.txt"
@@ -906,7 +974,10 @@ def check_companion_payload(bundle: Path, root: Path = ROOT) -> None:
 def smoke_companion(executable: Path, root: Path = ROOT) -> set[str]:
     """Check a frozen companion's launcher, payload, CLI and MCP startup."""
     executable = executable.resolve()
-    check_windows_launcher(executable, load_launcher_pin(root))
+    if executable.suffix == ".exe":
+        check_windows_launcher(executable, load_launcher_pin(root))
+    else:
+        check_posix_bundle(executable.parent)
     check_companion_payload(executable.parent, root)
     with tempfile.TemporaryDirectory(prefix="wd-mcp-companion-smoke-") as scratch:
         env = _scratch_env(scratch)
@@ -924,6 +995,18 @@ def smoke_companion(executable: Path, root: Path = ROOT) -> set[str]:
     return _check_tools(tools, executable.name)
 
 
+def check_posix_bundle(bundle: Path) -> None:
+    """A macOS or Linux companion: no symbolic links (Cartouche refuses them),
+    and its program and shortcuts executable."""
+    links = sorted(p.relative_to(bundle).as_posix() for p in bundle.rglob("*") if p.is_symlink())
+    if links:
+        raise ValueError(f"the companion holds symbolic links: {links[:5]}")
+    for name in (COMPANION, *(shortcut_file(n, False) for n in SHORTCUTS)):
+        path = bundle / name
+        if not path.is_file() or not os.access(path, os.X_OK):
+            raise ValueError(f"{name} is missing or not executable in the companion")
+
+
 # Clickable entry points beside the companion: no PATH change, no installer.
 SHORTCUTS = {
     "Install the bridge": "install",
@@ -936,15 +1019,77 @@ SHORTCUTS = {
 }
 
 
-def write_shortcuts(bundle: Path) -> None:
+def shortcut_file(name: str, windows: bool) -> str:
+    """A shortcut's file name: .cmd on Windows, .command (which Finder opens
+    in Terminal) on macOS and Linux."""
+    return f"{name}.cmd" if windows else f"{name}.command"
+
+
+def write_shortcuts(bundle: Path, windows: bool = True) -> None:
     for name, arguments in SHORTCUTS.items():
+        target = bundle / shortcut_file(name, windows)
+        if windows:
+            content = (
+                "@echo off\nsetlocal DisableDelayedExpansion\n"
+                f'"%~dp0{COMPANION}.exe" {arguments}\n'
+                'set "wd_result=%errorlevel%"\n'
+                "echo.\npause\nexit /b %wd_result%\n"
+            )
+            target.write_text(content, encoding="utf-8", newline="\r\n")
+            continue
+        # Run from the shortcut's own folder, by absolute path: `register`
+        # records the program's path in the AI app's settings.
         content = (
-            "@echo off\nsetlocal DisableDelayedExpansion\n"
-            f'"%~dp0{COMPANION}.exe" {arguments}\n'
-            'set "wd_result=%errorlevel%"\n'
-            "echo.\npause\nexit /b %wd_result%\n"
+            "#!/bin/sh\n"
+            'here="$(cd "$(dirname "$0")" && pwd)" || exit 1\n'
+            f'"$here/{COMPANION}" {arguments}\n'
+            "status=$?\n"
+            "echo\n"
+            "printf 'Press Return to close this window. '\n"
+            "read -r _\n"
+            'exit "$status"\n'
         )
-        (bundle / f"{name}.cmd").write_text(content, encoding="utf-8", newline="\r\n")
+        target.write_text(content, encoding="utf-8", newline="\n")
+        target.chmod(0o755)
+
+
+def replace_symlinks(bundle: Path) -> list[str]:
+    """Replace every symbolic link in the bundle with a copy of what it points
+    to. Cartouche refuses a companion ZIP with links, and PyInstaller's macOS
+    output has them (Python.framework's layout, a library's versioned names).
+    A link that leaves the bundle, or dangles, is refused. Returns the links
+    replaced, relative to the bundle."""
+    root = bundle.resolve()
+    replaced = []
+    while True:
+        links = sorted((p for p in bundle.rglob("*") if p.is_symlink()), key=lambda p: len(p.parts))
+        if not links:
+            return replaced
+        link = links[0]
+        target = link.resolve()
+        if not target.is_relative_to(root) or not target.exists():
+            raise ValueError(f"{link.relative_to(bundle)} links outside the companion")
+        link.unlink()
+        if target.is_dir():
+            # Links inside the copy are copies too, by the loop's next rounds.
+            shutil.copytree(target, link, symlinks=True)
+        else:
+            shutil.copy2(target, link)
+        replaced.append(link.relative_to(bundle).as_posix())
+
+
+def zip_folder(folder: Path, archive: Path) -> None:
+    """ZIP one folder as the archive's single top folder, keeping each file's
+    Unix mode (so programs stay executable once unpacked) and refusing
+    symbolic links."""
+    partial = archive.with_name(archive.name + ".partial")
+    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as zipped:
+        for path in [folder, *sorted(folder.rglob("*"))]:
+            if path.is_symlink():
+                raise ValueError(f"{path} is a symbolic link; the companion ZIP refuses them")
+            name = Path(folder.name, path.relative_to(folder)).as_posix()
+            zipped.write(path, name)
+    partial.replace(archive)
 
 
 def freeze_companion(
@@ -957,7 +1102,9 @@ def freeze_companion(
     require_pinned_launcher: bool,
     launcher_candidate: Path | None,
 ) -> Path:
-    """The one-folder Windows companion, built from the installed wheel."""
+    """The one-folder companion for this computer, built from the installed
+    wheel. On Windows its launcher is the pinned one."""
+    windows = os.name == "nt"
     run(python, "-m", "pip", *runtime_install_args(root, wheel, work))
     # Python 3.11 environments include setuptools. PyInstaller then bundles
     # its pkg_resources runtime hook, which fails to import in the frozen
@@ -984,15 +1131,17 @@ def freeze_companion(
         "worldmap-mcp",
         "--specpath",
         work,
-        *windows_pyinstaller_args(root, work, launcher),
+        *(windows_pyinstaller_args(root, work, launcher) if windows else []),
         entry,
         cwd=work,
     )
     spec = work / f"{COMPANION}.spec"
-    windows_spec(spec)
-    # A fixed PE timestamp, so a rebuild with an unchanged toolchain makes a
-    # byte-identical launcher.
-    env = {**os.environ, "SOURCE_DATE_EPOCH": str(launcher["build_timestamp"])}
+    env = dict(os.environ)
+    if windows:
+        windows_spec(spec)
+        # A fixed PE timestamp, so a rebuild with an unchanged toolchain makes a
+        # byte-identical launcher.
+        env["SOURCE_DATE_EPOCH"] = str(launcher["build_timestamp"])
     run(
         python,
         "-m",
@@ -1011,18 +1160,35 @@ def freeze_companion(
     for provenance in bundle.rglob("direct_url.json"):
         # pip records the temporary wheel path; it is not runtime metadata.
         provenance.unlink()
-    pin_windows_launcher(
-        bundle, launcher, launcher_file, require_pinned_launcher, launcher_candidate
-    )
+    if windows:
+        pin_windows_launcher(
+            bundle, launcher, launcher_file, require_pinned_launcher, launcher_candidate
+        )
+    else:
+        replaced = replace_symlinks(bundle)
+        if replaced:
+            print(f"replaced {len(replaced)} symbolic links with copies: {replaced[:5]}")
     shutil.copy2(root / "LICENSE", bundle / "LICENSE")
     # MIT asks each upstream notice to travel with its derived code.
     shutil.copy2(root / "NOTICE.md", bundle / "NOTICE.md")
     shutil.copy2(python_runtime_license(), bundle / "PYTHON-LICENSE.txt")
     shutil.copy2(root / "packaging/INSTALL.txt", bundle / "INSTALL.txt")
-    write_shortcuts(bundle)
+    write_shortcuts(bundle, windows)
     # Every dependency's own licence and notice files, and their versions.
     run(python, root / "packaging/collect_notices.py", bundle)
     return bundle
+
+
+def _extract_keeping_modes(zipped: zipfile.ZipFile, target: Path) -> None:
+    """Unpack as Cartouche does: refuse symbolic links, and keep a file's
+    executable bits (zipfile's extractall drops them)."""
+    for info in zipped.infolist():
+        mode = info.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            raise ValueError(f"{info.filename} is a symbolic link; Cartouche refuses those")
+        path = Path(zipped.extract(info, target))
+        if not info.is_dir() and mode & 0o111 and os.name != "nt":
+            path.chmod(0o755)
 
 
 def _extract_single_folder(archive: Path, destination: Path) -> None:
@@ -1030,7 +1196,7 @@ def _extract_single_folder(archive: Path, destination: Path) -> None:
     staging = destination.parent / (destination.name + "-staging")
     staging.mkdir(parents=True)
     with zipfile.ZipFile(archive) as zipped:
-        zipped.extractall(staging)
+        _extract_keeping_modes(zipped, staging)
     folders = [p for p in staging.iterdir()]
     if len(folders) != 1 or not folders[0].is_dir():
         raise ValueError(f"{archive.name} must hold exactly one top folder")
@@ -1043,7 +1209,7 @@ def smoke_companion_archive(archive: Path, root: Path = ROOT) -> set[str]:
     with tempfile.TemporaryDirectory(prefix="wd-mcp-extracted-") as temporary:
         folder = Path(temporary) / COMPANION
         _extract_single_folder(archive, folder)
-        return smoke_companion(folder / f"{COMPANION}.exe", root)
+        return smoke_companion(folder / executable_name(companion_platform(archive)), root)
 
 
 # The Claude desktop extension (.mcpb): the Windows companion in a bundle the
@@ -1184,8 +1350,10 @@ def build(
     needs_companion = mcpb or launcher_file or require_pinned_launcher or launcher_candidate
     if needs_companion and not companion:
         raise ValueError("--mcpb and the launcher options need --companion")
-    if companion and os.name != "nt":
-        raise ValueError("the companion is Windows only: build it on Windows")
+    windows = os.name == "nt"
+    if companion and not windows and (needs_companion or stock_bootloader):
+        raise ValueError("--mcpb and the launcher and bootloader options are for Windows builds")
+    build_platform = host_platform() if companion else None
     if stock_bootloader and (tag or launcher_candidate or require_pinned_launcher):
         raise ValueError(
             "--stock-bootloader is for local test builds: a tagged build and a launcher "
@@ -1193,7 +1361,7 @@ def build(
         )
     version = check_versions(root, tag)
     # Read the pin before the build, so a stale one fails first.
-    launcher = load_launcher_pin(root) if companion else None
+    launcher = load_launcher_pin(root) if companion and windows else None
     text = [root / "packaging" / "INSTALL.txt", *(root / n for n in ARCHIVE_TEXT[1:])]
     require_lf([*text, root / "bridge" / "worldmap_mcp_bridge.gd"])
     require_lf([root / "skills" / name for name in _skill_files(root)])
@@ -1206,10 +1374,10 @@ def build(
         # A fresh environment with the locked build tools, never the
         # developer's: what ships is built from the staged sources alone.
         environment = work / "venv"
-        venv.EnvBuilder(with_pip=True).create(environment)
+        fresh_venv(environment)
         python = _env_python(environment)
         run(python, "-m", "pip", "-q", *build_tool_install_args(root))
-        if companion and not stock_bootloader:
+        if companion and windows and not stock_bootloader:
             compile_windows_bootloader(root, python, work)
         # With neither --sdist nor --wheel, build makes the source archive and
         # then the wheel from it, which proves the archive is complete.
@@ -1243,13 +1411,9 @@ def build(
                 require_pinned_launcher,
                 launcher_candidate,
             )
-            archive = out / companion_name(version)
+            archive = out / companion_name(version, build_platform)
             archive.unlink(missing_ok=True)
-            made = shutil.make_archive(
-                str(archive.with_suffix("")), "zip", bundle.parent, COMPANION
-            )
-            if Path(made) != archive:
-                raise ValueError(f"unexpected companion archive {made}")
+            zip_folder(bundle, archive)
             if run_smoke:
                 print(f"companion smoke: {len(smoke_companion_archive(archive, root))} tools")
             artifacts.append(archive)
@@ -1259,7 +1423,9 @@ def build(
                 target.unlink(missing_ok=True)
                 artifacts.append(build_mcpb(archive, out, version, run_smoke))
         # After the companion exists: the manifest declares its hash.
-        manifest, note = write_release_manifest(root, mod_zip, download_url, companion_archive)
+        manifest, note = write_release_manifest(
+            root, mod_zip, download_url, [companion_archive] if companion_archive else None
+        )
         if note:
             print(note)
         artifacts.append(manifest)
@@ -1281,7 +1447,7 @@ def smoke_path(path: Path) -> set[str]:
         return tools
     if path.suffix == ".zip":
         return smoke_companion_archive(path)
-    if path.suffix == ".exe":
+    if path.suffix == ".exe" or path.name == COMPANION:
         return smoke_companion(path)
     raise ValueError(f"cannot smoke-test {path.name}: expected .whl, .exe, .zip or .mcpb")
 
@@ -1299,7 +1465,7 @@ def main(argv: list[str] | None = None) -> int:
     build_parser.add_argument("--download-url", help="the mod ZIP's https:// release address")
     build_parser.add_argument("--cartouche", type=Path, help="Cartouche's cartouche.exe")
     build_parser.add_argument(
-        "--companion", action="store_true", help="also build the Windows companion"
+        "--companion", action="store_true", help="also build the companion for this computer"
     )
     build_parser.add_argument(
         "--mcpb", action="store_true", help="also wrap the companion as a Claude desktop .mcpb"

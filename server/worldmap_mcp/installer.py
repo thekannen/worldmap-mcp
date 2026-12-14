@@ -107,9 +107,20 @@ def bridge_source() -> Path:
 
 
 def wonderdraft_running() -> bool:
-    """True when Wonderdraft.exe is running. Windows only; elsewhere False."""
+    """True when Wonderdraft is running.
+
+    Windows: tasklist, for Wonderdraft.exe. macOS and Linux: pgrep, for a
+    process name starting with Wonderdraft (`Wonderdraft` on macOS,
+    `Wonderdraft.x86_64` cut to 15 characters on Linux), as Cartouche asks;
+    macOS's pgrep needs -a to see its own ancestors. False when it can't tell.
+    """
     if not sys.platform.startswith("win"):
-        return False
+        args = ["pgrep", *(["-a"] if sys.platform == "darwin" else []), "-i", "^wonderdraft"]
+        try:
+            found = subprocess.run(args, capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return found.returncode == 0
     try:
         out = subprocess.run(
             ["tasklist", "/FI", "IMAGENAME eq Wonderdraft.exe", "/NH"],

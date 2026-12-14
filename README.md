@@ -137,8 +137,10 @@ asset packs you use.
 Claude Code, Codex, Claude Desktop, Cursor and VS Code are set up by the
 Connect shortcuts or `register`; Claude Desktop also has the desktop extension.
 
-**Mac or Linux?** Cartouche runs on Windows and Linux; Worldmap MCP is tested
-on Windows.
+**Mac or Linux?** Cartouche runs on Windows, macOS and Linux. Releases include
+the program for Windows and for Macs with Apple silicon, which Cartouche
+offers on each; on Linux, use uv. Worldmap MCP is tested with Wonderdraft on
+Windows.
 
 ## Documentation
 

@@ -1,5 +1,8 @@
 import importlib.util
 import json
+import os
+import stat
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -581,6 +584,33 @@ def test_check_windows_launcher_holds_the_shipped_exe_to_the_pin(tmp_path):
 
 def test_the_companion_archive_name():
     assert release.companion_name("1.2.3") == "worldmap-mcp-companion-1.2.3-windows-x64.zip"
+    name = release.companion_name("1.2.3", "macos-arm64")
+    assert name == "worldmap-mcp-companion-1.2.3-macos-arm64.zip"
+    assert release.companion_platform(Path(name)) == "macos-arm64"
+    assert release.executable_name("windows-x64") == "worldmap-mcp.exe"
+    assert release.executable_name("macos-arm64") == "worldmap-mcp"
+    for bad in ("worldmap-mcp-companion-1.2.3-amiga.zip", "companion.zip"):
+        with pytest.raises(ValueError, match="known platform"):
+            release.companion_platform(Path(bad))
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "expected"),
+    [
+        ("win32", "AMD64", "windows-x64"),
+        ("darwin", "arm64", "macos-arm64"),
+        ("darwin", "x86_64", "macos-x64"),
+        ("linux", "x86_64", "linux-x64"),
+    ],
+)
+def test_host_platform_is_cartouches_name(system, machine, expected):
+    assert release.host_platform(system, machine) == expected
+    assert expected in release.COMPANION_PLATFORMS
+
+
+def test_host_platform_refuses_what_cartouche_cannot_offer():
+    with pytest.raises(ValueError, match="no companion build"):
+        release.host_platform("win32", "ARM64")
 
 
 def test_mcp_tool_names_lists_the_servers_tools_over_stdio():
@@ -660,6 +690,122 @@ def test_write_shortcuts_run_the_companion_beside_them(tmp_path):
     )
 
 
+def test_write_shortcuts_on_macos_are_executable_command_files(tmp_path):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    release.write_shortcuts(bundle, windows=False)
+    names = sorted(p.name for p in bundle.iterdir())
+    assert names == sorted(f"{name}.command" for name in release.SHORTCUTS)
+    text = (bundle / "Connect Claude Code.command").read_bytes()
+    assert text.startswith(b"#!/bin/sh\n") and b"\r" not in text
+    assert f'"$here/{release.COMPANION}" register claude-code'.encode() in text
+    assert b'exit "$status"' in text
+    if os.name != "nt":
+        assert all(os.access(bundle / name, os.X_OK) for name in names)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the shortcut is a POSIX shell script")
+def test_a_macos_shortcut_runs_the_program_beside_it_and_keeps_its_status(tmp_path):
+    bundle = tmp_path / "folder with spaces"
+    bundle.mkdir()
+    release.write_shortcuts(bundle, windows=False)
+    program = bundle / release.COMPANION
+    program.write_text('#!/bin/sh\necho "ran $0 $*"\nexit 3\n', encoding="utf-8")
+    program.chmod(0o755)
+    done = subprocess.run(
+        [str(bundle / "Check connection.command")],
+        input="\n",
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        timeout=30,
+    )
+    assert done.returncode == 3
+    assert f"ran {program} ping" in done.stdout
+
+
+def _posix_bundle(tmp_path: Path) -> Path:
+    bundle = tmp_path / release.COMPANION
+    (bundle / "_internal" / "lib").mkdir(parents=True)
+    (bundle / "_internal" / "lib" / "libthing.1.dylib").write_bytes(b"library")
+    program = bundle / release.COMPANION
+    program.write_bytes(b"program")
+    program.chmod(0o755)
+    release.write_shortcuts(bundle, windows=False)
+    return bundle
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need privileges on Windows")
+def test_replace_symlinks_copies_what_links_point_to(tmp_path):
+    bundle = _posix_bundle(tmp_path)
+    internal = bundle / "_internal"
+    # Python.framework's layout: a directory link, and file links through it.
+    version = internal / "Python.framework" / "Versions" / "3.11"
+    version.mkdir(parents=True)
+    (version / "Python").write_bytes(b"libpython")
+    (version.parent / "Current").symlink_to("3.11")
+    (internal / "Python.framework" / "Python").symlink_to("Versions/Current/Python")
+    (internal / "Python").symlink_to("Python.framework/Versions/3.11/Python")
+    (internal / "lib" / "libthing.dylib").symlink_to("libthing.1.dylib")
+    replaced = release.replace_symlinks(bundle)
+    assert "_internal/Python" in replaced and "_internal/lib/libthing.dylib" in replaced
+    assert not any(p.is_symlink() for p in bundle.rglob("*"))
+    assert (internal / "Python").read_bytes() == b"libpython"
+    assert (internal / "Python.framework" / "Versions" / "Current" / "Python").read_bytes() == (
+        b"libpython"
+    )
+    assert (internal / "lib" / "libthing.dylib").read_bytes() == b"library"
+    release.check_posix_bundle(bundle)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need privileges on Windows")
+def test_replace_symlinks_refuses_a_link_out_of_the_companion(tmp_path):
+    bundle = _posix_bundle(tmp_path)
+    (tmp_path / "outside").write_bytes(b"x")
+    (bundle / "_internal" / "escape").symlink_to(tmp_path / "outside")
+    with pytest.raises(ValueError, match="outside"):
+        release.replace_symlinks(bundle)
+    with pytest.raises(ValueError, match="symbolic links"):
+        release.check_posix_bundle(bundle)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Unix modes")
+def test_zip_folder_keeps_executable_bits_and_unpacks_as_cartouche_does(tmp_path):
+    bundle = _posix_bundle(tmp_path / "src")
+    archive = tmp_path / release.companion_name("1.2.3", "macos-arm64")
+    release.zip_folder(bundle, archive)
+    with zipfile.ZipFile(archive) as zipped:
+        modes = {i.filename: i.external_attr >> 16 for i in zipped.infolist()}
+    assert modes[f"{release.COMPANION}/{release.COMPANION}"] & 0o777 == 0o755
+    assert modes[f"{release.COMPANION}/Check connection.command"] & 0o777 == 0o755
+    assert modes[f"{release.COMPANION}/_internal/lib/libthing.1.dylib"] & 0o111 == 0
+    unpacked = tmp_path / "unpacked" / release.COMPANION
+    release._extract_single_folder(archive, unpacked)
+    assert os.access(unpacked / release.COMPANION, os.X_OK)
+    assert os.access(unpacked / "Install the bridge.command", os.X_OK)
+    assert not os.access(unpacked / "_internal" / "lib" / "libthing.1.dylib", os.X_OK)
+    release.check_posix_bundle(unpacked)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need privileges on Windows")
+def test_zip_folder_refuses_symbolic_links(tmp_path):
+    bundle = _posix_bundle(tmp_path)
+    (bundle / "link").symlink_to(release.COMPANION)
+    with pytest.raises(ValueError, match="symbolic link"):
+        release.zip_folder(bundle, tmp_path / "x.zip")
+
+
+def test_unpacking_refuses_a_symbolic_link_entry(tmp_path):
+    archive = tmp_path / "links.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        link = zipfile.ZipInfo(f"{release.COMPANION}/link")
+        link.create_system = 3
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zipped.writestr(link, "elsewhere")
+    with pytest.raises(ValueError, match="symbolic link"):
+        release._extract_single_folder(archive, tmp_path / "out" / release.COMPANION)
+
+
 def test_the_mcpb_manifest_is_windows_only_and_ours():
     version = release.check_versions(REPO)
     manifest = release.mcpb_manifest(version)
@@ -722,9 +868,13 @@ def test_build_refuses_impossible_combinations(tmp_path):
         release.build(REPO, tmp_path, mcpb=True)
     with pytest.raises(ValueError, match="--companion"):
         release.build(REPO, tmp_path, require_pinned_launcher=True)
-    # Off Windows the companion is refused before its bootloader is checked.
-    with pytest.raises(ValueError, match="stock" if sys.platform == "win32" else "Windows only"):
+    # Off Windows the Windows-only options are refused with the companion.
+    windows = sys.platform == "win32"
+    with pytest.raises(ValueError, match="stock" if windows else "for Windows builds"):
         release.build(REPO, tmp_path, companion=True, stock_bootloader=True, tag="v0.0.0")
+    if not windows:
+        with pytest.raises(ValueError, match="for Windows builds"):
+            release.build(REPO, tmp_path, companion=True, mcpb=True)
 
 
 def test_release_manifest_declares_the_companion(tmp_path):
@@ -734,9 +884,9 @@ def test_release_manifest_declares_the_companion(tmp_path):
     version = release.check_versions(REPO)
     companion = tmp_path / release.companion_name(version)
     companion.write_bytes(b"companion bytes")
-    path, _ = release.write_release_manifest(REPO, archive, None, companion)
+    path, _ = release.write_release_manifest(REPO, archive, None, [companion])
     written = json.loads(path.read_text(encoding="utf-8"))
-    assert written["companion"] == {
+    build = {
         "download": (
             f"https://github.com/thekannen/worldmap-mcp/releases/download/v{version}/"
             f"{companion.name}"
@@ -744,12 +894,42 @@ def test_release_manifest_declares_the_companion(tmp_path):
         "sha256": release.sha256(companion),
         "platform": "windows-x64",
     }
+    assert written["companion"] == build
+    assert written["companions"] == [build]
+
+
+def test_release_manifest_lists_every_build_and_keeps_windows_for_cartouche_1_2_0(tmp_path):
+    archive = release.build_mod_zip(REPO, tmp_path)
+    version = release.check_versions(REPO)
+    base = f"https://github.com/thekannen/worldmap-mcp/releases/download/v{version}/"
+    mac = tmp_path / release.companion_name(version, "macos-arm64")
+    windows = tmp_path / release.companion_name(version, "windows-x64")
+    mac.write_bytes(b"mac")
+    windows.write_bytes(b"windows")
+    path, _ = release.write_release_manifest(REPO, archive, None, [mac, windows])
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert [b["platform"] for b in written["companions"]] == ["windows-x64", "macos-arm64"]
+    assert written["companions"][1] == {
+        "download": base + mac.name,
+        "sha256": release.sha256(mac),
+        "platform": "macos-arm64",
+    }
+    assert written["companion"] == written["companions"][0]
+    # Without a Windows build there is no single "companion": that field
+    # carries the Windows build only.
+    path, _ = release.write_release_manifest(REPO, archive, None, [mac])
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert "companion" not in written
+    assert [b["platform"] for b in written["companions"]] == ["macos-arm64"]
+    with pytest.raises(ValueError, match="two companion builds"):
+        release.write_release_manifest(REPO, archive, None, [mac, mac])
 
 
 def test_release_manifest_without_companion_has_none(tmp_path):
     archive = release.build_mod_zip(REPO, tmp_path)
     path, _ = release.write_release_manifest(REPO, archive, None)
-    assert "companion" not in json.loads(path.read_text(encoding="utf-8"))
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert "companion" not in written and "companions" not in written
 
 
 @pytest.mark.parametrize(
@@ -766,4 +946,4 @@ def test_release_manifest_refuses_a_companion_url_off_the_repositorys_release(tm
     else:
         url = "https://example.com/dl/" + archive.name
     with pytest.raises(ValueError, match="companion"):
-        release.write_release_manifest(REPO, archive, url, companion)
+        release.write_release_manifest(REPO, archive, url, [companion])

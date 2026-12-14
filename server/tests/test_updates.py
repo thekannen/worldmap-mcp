@@ -53,14 +53,24 @@ def test_notice_for_the_desktop_extension_points_to_the_mcpb():
     assert "worldmap-mcp-0.2.1.mcpb" in message and updates.RELEASES_URL in message
 
 
-def test_notice_for_the_windows_program_links_its_zip():
+@pytest.mark.parametrize("platform", ["windows-x64", "macos-arm64"])
+def test_notice_for_the_program_links_this_computers_zip(monkeypatch, platform):
+    monkeypatch.setattr(updates, "companion_platform", lambda: platform)
     found = updates.notice("0.2.0", "0.2.1", "download")
     zip_url = (
         f"{updates.PROJECT_URL}/releases/download/v0.2.1/"
-        "worldmap-mcp-companion-0.2.1-windows-x64.zip"
+        f"worldmap-mcp-companion-0.2.1-{platform}.zip"
     )
     assert zip_url in found["message"]
+    assert "the program for this computer" in found["message"]
     assert found["downloads"]["checksums"].endswith("/v0.2.1/SHA256SUMS")
+
+
+def test_companion_platform_names_cartouches_builds():
+    assert updates.companion_platform("win32", "AMD64") == "windows-x64"
+    assert updates.companion_platform("darwin", "arm64") == "macos-arm64"
+    assert updates.companion_platform("darwin", "x86_64") == "macos-x64"
+    assert updates.companion_platform("linux", "x86_64") == "linux-x64"
 
 
 def test_latest_asks_github_at_most_once_a_day(state):
@@ -155,17 +165,47 @@ def test_install_channel_detects_cartouche(tmp_path, monkeypatch):
     assert updates.install_channel(str(exe), package=site, prefix=tmp_path) == "pip"
 
 
+def _default_root_env(tmp_path, monkeypatch):
+    """Cartouche's default companion folder for this computer, under tmp_path."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    if sys.platform.startswith("win"):
+        return tmp_path / "local" / "Cartouche" / "companions", "LOCALAPPDATA"
+    return tmp_path / "home" / ".local" / "share" / "cartouche" / "companions", "HOME"
+
+
 def test_cartouche_root_ignores_a_relative_or_empty_override(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
-    exe = tmp_path / "local" / "Cartouche" / "companions" / "m" / "worldmap-mcp.exe"
+    root, base = _default_root_env(tmp_path, monkeypatch)
+    exe = root / "m" / "worldmap-mcp"
     for value in ("", "companions"):
         monkeypatch.setenv("CARTOUCHE_COMPANION_DIR", value)
         assert updates.install_channel(str(exe)) == "cartouche"
     monkeypatch.delenv("CARTOUCHE_COMPANION_DIR")
     assert updates.install_channel(str(exe)) == "cartouche"
-    monkeypatch.delenv("LOCALAPPDATA")
+    monkeypatch.delenv(base)
     assert updates.install_channel(str(exe)) == "download"
+
+
+def test_cartouche_root_is_cartouches_choice_per_system(tmp_path, monkeypatch):
+    # Cartouche's companion_root: LOCALAPPDATA on Windows; XDG_DATA_HOME, else
+    # ~/.local/share, on macOS and Linux; never a relative path.
+    monkeypatch.delenv("CARTOUCHE_COMPANION_DIR", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    windows = tmp_path / "local" / "Cartouche" / "companions"
+    assert updates.cartouche_root("win32") == windows
+    for system in ("darwin", "linux"):
+        assert updates.cartouche_root(system) == tmp_path / "data" / "cartouche" / "companions"
+    monkeypatch.setenv("XDG_DATA_HOME", "relative")
+    home = tmp_path / "home" / ".local" / "share" / "cartouche" / "companions"
+    assert updates.cartouche_root("darwin") == home
+    monkeypatch.delenv("HOME")
+    assert updates.cartouche_root("darwin") is None
+    monkeypatch.setenv("CARTOUCHE_COMPANION_DIR", str(tmp_path / "chosen"))
+    assert updates.cartouche_root("darwin") == tmp_path / "chosen"
 
 
 def test_notice_for_cartouche_points_to_cartouche():

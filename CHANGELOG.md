@@ -2,6 +2,15 @@
 
 Versions follow major.minor.patch.
 
+## 0.4.0 — 2026-12-13
+
+- A program for Macs with Apple silicon, with `.command` shortcuts.
+  Cartouche 1.2.1 offers the build for your computer; the release `mod.json`
+  lists every build.
+- On macOS and Linux, the update notice recognises a program Cartouche
+  installed and links the download for your computer, and `install` sees a
+  running Wonderdraft.
+
 ## 0.3.1 — 2026-12-11
 
 - Works with the Thin Rivers mod: `carve_river` takes widths down to the

@@ -1,9 +1,12 @@
 """Assemble a release's exact downloads and their checksums, and its notes.
 
 Ported from battlemap-mcp's tools/collect_release.py (same owner, MIT). The
-release workflow's Windows job builds every download; this takes exactly the
-named ones from its artifact folder (nothing else, and none missing) into a
-new folder with a fresh SHA256SUMS.
+release workflow's Windows job builds every download but the other
+platforms' companions, which each platform's own job builds; this takes
+exactly the named ones from their artifact folders (ARTIFACTS/<platform>/:
+nothing else, and none missing) into a new folder with a fresh SHA256SUMS. It
+rewrites the release mod.json to declare every companion build ("companions",
+one per platform, and the Windows one in "companion" for Cartouche 1.2.0).
 
 `--changelog` with `--summary-out` also writes the release page's "What's
 new" from this version's CHANGELOG.md section. The section must be dated
@@ -19,18 +22,31 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import shutil
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release import declare_companions  # noqa: E402
+
 PLATFORM = "windows-x64"
+# Every companion build a release carries, one job each; the Windows job
+# builds the rest of the downloads too. No Intel Mac build: the locked
+# cryptography has macOS wheels for arm64 only, and builds use wheels only.
+COMPANION_BUILDS = (PLATFORM, "macos-arm64")
+
+
+def companion_asset(version: str, platform: str) -> str:
+    return f"worldmap-mcp-companion-{version}-{platform}.zip"
 
 
 def asset_names(version: str) -> list[str]:
     """Every download of a release, in the order the release page lists them."""
     return [
         f"worldmap-mcp-{version}.mcpb",
-        f"worldmap-mcp-companion-{version}-{PLATFORM}.zip",
+        *(companion_asset(version, platform) for platform in COMPANION_BUILDS),
         f"worldmap_mcp-{version}-py3-none-any.whl",
         f"worldmap_mcp-{version}.tar.gz",
         f"worldmap-mcp-{version}.zip",
@@ -38,22 +54,49 @@ def asset_names(version: str) -> list[str]:
     ]
 
 
+def asset_source(source: Path, version: str, name: str) -> Path:
+    """Where the build jobs left a download: each companion in its platform's
+    folder, everything else in the Windows one."""
+    for platform in COMPANION_BUILDS:
+        if name == companion_asset(version, platform):
+            return source / platform / name
+    return source / PLATFORM / name
+
+
+def declare_every_companion(output: Path, version: str) -> None:
+    """Rewrite the collected mod.json to declare every companion build. The
+    Windows job's mod.json declares its own build only."""
+    manifest_path = output / "mod.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    mod_zip = output / f"worldmap-mcp-{version}.zip"
+    if manifest.get("version") != version:
+        raise ValueError(f"mod.json is for {manifest.get('version')}, not {version}")
+    if manifest.get("sha256") != hashlib.sha256(mod_zip.read_bytes()).hexdigest():
+        raise ValueError("mod.json's sha256 is not the collected mod ZIP's")
+    declare_companions(
+        manifest, [output / companion_asset(version, platform) for platform in COMPANION_BUILDS]
+    )
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
 def collect(source: Path, output: Path, version: str) -> None:
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("expected a numeric major.minor.patch version")
     if output.exists():
         raise ValueError("output must be a new directory, not an existing release")
-    assets = [source / PLATFORM / name for name in asset_names(version)]
+    assets = [asset_source(source, version, name) for name in asset_names(version)]
     for asset in assets:
         if not asset.is_file() or asset.is_symlink():
             raise ValueError(f"missing regular release asset: {asset}")
         if not asset.resolve().is_relative_to(source.resolve()):
             raise ValueError(f"release asset escapes the input folder: {asset}")
     output.mkdir(parents=True)
+    for asset in assets:
+        shutil.copyfile(asset, output / asset.name)
+    declare_every_companion(output, version)
     checksums = []
     for asset in assets:
         target = output / asset.name
-        shutil.copyfile(asset, target)
         checksums.append(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}\n")
     (output / "SHA256SUMS").write_text("".join(checksums), encoding="utf-8", newline="\n")
 
