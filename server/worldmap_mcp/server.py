@@ -3348,14 +3348,13 @@ def clone_symbols(
     ] = None,
 ) -> dict:
     """Copy the symbols inside rect and put the copies offset away, keeping their
-    colours, size, rotation and layer: Wonderdraft's symbol move tool clones the
-    selection and the copies are dragged (engine-level input). One undo step."""
+    colours, size, rotation and layer, as Wonderdraft's symbol move tool clones
+    a selection (no mouse input; your tool and view are kept). One undo step."""
     if len(rect) != 4 or len(offset) != 2:
         raise ValidationError("rect must be [x, y, w, h] and offset [dx, dy]")
     x, y, w, h = (float(v) for v in rect)
     dx, dy = float(offset[0]), float(offset[1])
     before = _probe("status")["symbols"]
-    _frame([[x, y], [x + w, y + h], [x + dx, y + dy], [x + w + dx, y + h + dy]])
     out = _probe(
         "symbol_group",
         action="clone",
@@ -3363,14 +3362,20 @@ def clone_symbols(
         offset=[dx, dy],
         **_given(texture=texture),
     )
-    _wait_one_step(out.get("steps_before", -2), "clone the symbols")
     after = _probe("status")["symbols"]
-    if after != before + out["cloning"]:
+    if after != before + out["cloned"]:
         raise BridgeCommandError(
-            f"expected {out['cloning']} copies but the map has {after - before} more "
+            f"expected {out['cloned']} copies but the map has {after - before} more "
             "symbols; check get_history"
         )
-    return {"cloned": out["cloning"], "offset": [dx, dy]}
+    if out.get("steps") != 1:
+        raise BridgeCommandError(
+            "the copies were made but no undo step was recorded; check get_history"
+        )
+    result = {"cloned": out["cloned"], "offset": [dx, dy]}
+    if "skipped" in out:
+        result["skipped"] = out["skipped"]
+    return result
 
 
 @tool()

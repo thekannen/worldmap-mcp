@@ -135,14 +135,15 @@ assets you already have.
 software, maps or art. Please buy Wonderdraft and support the artists whose
 asset packs you use.
 
-**Which AI apps work?** Any app that runs local MCP servers: Claude Desktop,
-Claude Code, Codex, Claude Desktop, Cursor and VS Code are set up by the
+**Which AI apps work?** Any app that runs local MCP servers: Claude Code,
+Codex, Claude Desktop, Cursor and VS Code are set up by the
 Connect shortcuts or `register`; Claude Desktop also has the desktop extension.
 
 **Mac or Linux?** Cartouche runs on Windows, macOS and Linux. Releases include
-the program for Windows and for Macs with Apple silicon, which Cartouche
-offers on each; on Linux, use uv. Worldmap MCP is tested with Wonderdraft on
-Windows.
+the program for Windows, for Macs (Apple silicon and Intel) and for 64-bit
+Linux (Ubuntu 22.04 or later), and Cartouche offers the one for your computer.
+Worldmap MCP is tested with Wonderdraft on Windows and on a Mac with Apple
+silicon, and on Linux only on Ubuntu 24.04 under WSL2.
 
 ## Documentation
 

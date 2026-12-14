@@ -1097,3 +1097,36 @@ def test_read_map_layers_gives_a_tall_map_the_columns_asked(monkeypatch):
     monkeypatch.setattr(server, "_probe", probe)
     server.read_map_layers(columns=120)
     assert asked == {"cells": 360}
+
+
+def test_clone_symbols_reads_the_bridges_one_request_reply(monkeypatch):
+    # The bridge clones and records the step in one request ({"cloned", "steps"});
+    # the server used to wait for the queued version's "cloning" (Linux UAT).
+    counts = iter([10, 12])
+    asked = []
+
+    def probe(cmd, **kw):
+        asked.append(cmd)
+        if cmd == "status":
+            return {"symbols": next(counts)}
+        if cmd == "symbol_group":
+            assert kw == {"action": "clone", "rect": [0.0, 0.0, 5.0, 5.0], "offset": [10.0, 0.0]}
+            return {"cloned": 2, "steps": 1}
+        raise AssertionError(cmd)
+
+    monkeypatch.setattr(server, "_probe", probe)
+    assert server.clone_symbols([0, 0, 5, 5], [10, 0]) == {"cloned": 2, "offset": [10.0, 0.0]}
+    assert asked == ["status", "symbol_group", "status"]
+
+
+def test_clone_symbols_refuses_copies_without_an_undo_step(monkeypatch):
+    counts = iter([10, 11])
+    monkeypatch.setattr(
+        server,
+        "_probe",
+        lambda cmd, **kw: (
+            {"symbols": next(counts)} if cmd == "status" else {"cloned": 1, "steps": 0}
+        ),
+    )
+    with pytest.raises(server.BridgeCommandError, match="no undo step"):
+        server.clone_symbols([0, 0, 5, 5], [10, 0])

@@ -59,6 +59,8 @@ def test_asset_names_are_every_download_of_a_release():
         "worldmap-mcp-1.2.3.mcpb",
         "worldmap-mcp-companion-1.2.3-windows-x64.zip",
         "worldmap-mcp-companion-1.2.3-macos-arm64.zip",
+        "worldmap-mcp-companion-1.2.3-macos-x64.zip",
+        "worldmap-mcp-companion-1.2.3-linux-x64.zip",
         "worldmap_mcp-1.2.3-py3-none-any.whl",
         "worldmap_mcp-1.2.3.tar.gz",
         "worldmap-mcp-1.2.3.zip",
@@ -84,7 +86,12 @@ def test_collect_declares_every_companion_build_in_mod_json(tmp_path):
     collect_release.collect(_source(tmp_path), out, VERSION)
     manifest = json.loads((out / "mod.json").read_text(encoding="utf-8"))
     builds = manifest["companions"]
-    assert [b["platform"] for b in builds] == ["windows-x64", "macos-arm64"]
+    assert [b["platform"] for b in builds] == [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+    ]
     for build in builds:
         name = build["download"].removeprefix(BASE)
         assert (out / name).is_file()
@@ -93,10 +100,20 @@ def test_collect_declares_every_companion_build_in_mod_json(tmp_path):
     assert manifest["companion"] == builds[0]
 
 
-def test_collect_refuses_a_mac_build_missing_from_its_folder(tmp_path):
-    with pytest.raises(ValueError, match="macos-arm64"):
+@pytest.mark.parametrize("platform", ["macos-arm64", "macos-x64"])
+def test_collect_refuses_a_mac_build_missing_from_its_folder(tmp_path, platform):
+    with pytest.raises(ValueError, match=platform):
         collect_release.collect(
-            _source(tmp_path, skip=f"worldmap-mcp-companion-{VERSION}-macos-arm64.zip"),
+            _source(tmp_path, skip=f"worldmap-mcp-companion-{VERSION}-{platform}.zip"),
+            tmp_path / "out",
+            VERSION,
+        )
+
+
+def test_collect_refuses_a_linux_build_missing_from_its_folder(tmp_path):
+    with pytest.raises(ValueError, match="linux-x64"):
+        collect_release.collect(
+            _source(tmp_path, skip=f"worldmap-mcp-companion-{VERSION}-linux-x64.zip"),
             tmp_path / "out",
             VERSION,
         )

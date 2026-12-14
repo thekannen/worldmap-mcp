@@ -1,8 +1,9 @@
 worldmap-mcp
 
 Worldmap MCP is an unofficial, free MCP server for Wonderdraft. You need your
-own copy of Wonderdraft (1.1.8.2) on Windows or a Mac with Apple silicon
-(see "On a Mac" below), and Cartouche, the mod loader
+own copy of Wonderdraft (1.1.8.2) on Windows, a Mac (see "On a Mac"
+below) or 64-bit Linux (see "On Linux" below), and Cartouche, the mod
+loader
 for Wonderdraft: install it, run its Install for your Wonderdraft folder and
 start Wonderdraft once.
 
@@ -39,9 +40,10 @@ A. From PyPI, with uv (https://docs.astral.sh/uv/):
    Update later with: uv tool upgrade worldmap-mcp
 
 B. The companion, no Python needed: unpack
-   worldmap-mcp-companion-<version>-windows-x64.zip (on a Mac,
-   worldmap-mcp-companion-<version>-macos-arm64.zip) where you keep programs
-   and keep its folder together. Its worldmap-mcp.exe (on a Mac,
+   worldmap-mcp-companion-<version>-windows-x64.zip (on a Mac with Apple
+   silicon, worldmap-mcp-companion-<version>-macos-arm64.zip; on an Intel
+   Mac, -macos-x64.zip; on Linux, -linux-x64.zip) where you keep programs
+   and keep its folder together. Its worldmap-mcp.exe (on a Mac or Linux,
    worldmap-mcp) is the command below; the shortcuts in the folder (Install
    the bridge, Connect Claude Code, Connect Codex, Connect Claude Desktop,
    Connect Cursor, Connect VS Code, Check connection) run the same commands
@@ -71,21 +73,36 @@ Then:
    (With the Claude desktop extension, ask Claude to ping Worldmap MCP.)
    The Worldmap MCP panel is in Cartouche's mod dock and its Mods menu.
 
-On a Mac (Apple silicon): Cartouche offers the Mac build of the program and
-installs it as on Windows. Its program folder is
+On a Mac: Cartouche offers the Mac build of the program for your Mac's
+processor (Apple silicon or Intel) and installs it as on Windows. Its program folder is
 ~/.local/share/cartouche/companions/worldmap-mcp
 ($XDG_DATA_HOME/cartouche/companions/worldmap-mcp when XDG_DATA_HOME is
 set); the program and its shortcuts are in the worldmap-mcp folder inside
 it. The shortcuts are .command files: double-click one and it runs in
 Terminal, then press Return to close it. The program is ad-hoc signed, not
 notarized: a copy you download yourself with a browser is quarantined, and
-macOS may refuse to open it, so install it through Cartouche. There is no
-build for Intel Macs. The Claude desktop extension is for Windows only. On a
+macOS may refuse to open it, so install it through Cartouche. The Intel
+build carries cryptography 48.0.1, the last release for Intel Macs, while
+the others carry the newest. The Claude desktop extension is for Windows only. On a
 Mac the server keeps its files in ~/Library/Application Support/worldmap-mcp.
 
+On Linux (64-bit Intel/AMD, glibc 2.35 or newer: Ubuntu 22.04 or later):
+use Wonderdraft's Linux version and Cartouche's .deb, and run your AI app on
+the same Linux system (under WSL2, inside the Linux system too). Cartouche
+offers the Linux build of the program and installs it in the same folder as
+on a Mac, ~/.local/share/cartouche/companions/worldmap-mcp. The shortcuts
+are executable .command scripts: run one from a terminal
+(./"Connect Claude Code.command"), or let your file manager run executable
+scripts and open it there; press Return to close it. There is no Connect
+Claude Desktop shortcut on Linux: the Connect command handles Claude
+Desktop's config file on Windows and macOS only. There is no Linux ARM
+build. On Linux the server keeps its files in ~/.local/state/worldmap-mcp
+($XDG_STATE_HOME/worldmap-mcp when XDG_STATE_HOME is set). Tested only on
+Ubuntu 24.04 under WSL2.
+
 What it touches: the bridge listens on 127.0.0.1 only, with a per-install
-token, and writes only to %USERPROFILE%\.worldmap-mcp (on a Mac, the folder
-above): the token, its log, screenshots and images it makes, the panel's
+token, and writes only to %USERPROFILE%\.worldmap-mcp (on a Mac or Linux,
+the folder above): the token, its log, screenshots and images it makes, the panel's
 settings. Once a day the server asks GitHub for the latest release version,
 sending nothing about you or your maps; set WORLDMAP_MCP_UPDATE_CHECK=0 to turn that off.
 
@@ -97,5 +114,5 @@ kept):
 After a Wonderdraft update, Cartouche switches mods off until they list the
 new version.
 
-The Windows companion is unsigned; the Mac one is ad-hoc signed.
+The Windows and Linux companions are unsigned; the Mac ones are ad-hoc signed.
 SHA256SUMS on the release page covers every download.

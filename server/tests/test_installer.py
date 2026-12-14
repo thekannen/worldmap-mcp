@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -488,8 +490,8 @@ WONDERDRAFT_RUNNING = installer.wonderdraft_running
 @pytest.mark.parametrize(
     ("system", "args"),
     [
-        ("darwin", ["pgrep", "-a", "-i", "^wonderdraft"]),
-        ("linux", ["pgrep", "-i", "^wonderdraft"]),
+        ("darwin", ["pgrep", "-a", "-i", r"^wonderdraft(\.x86)?$"]),
+        ("linux", ["pgrep", "-i", r"^wonderdraft(\.x86)?$"]),
     ],
 )
 def test_wonderdraft_running_asks_pgrep_off_windows(monkeypatch, system, args):
@@ -513,3 +515,25 @@ def test_wonderdraft_running_asks_pgrep_off_windows(monkeypatch, system, args):
 
     monkeypatch.setattr(installer.subprocess, "run", missing)
     assert WONDERDRAFT_RUNNING() is False
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux") or shutil.which("pgrep") is None,
+    reason="Linux's pgrep and process names",
+)
+@pytest.mark.parametrize(
+    ("name", "running"),
+    [("Wonderdraft.x86_64", True), ("worldmap-mcp", False), ("Wonderdrafter", False)],
+)
+def test_wonderdraft_running_matches_only_wonderdraft_on_linux(tmp_path, name, running):
+    # A real process with that name: pgrep sees it cut to 15 characters.
+    if WONDERDRAFT_RUNNING():
+        pytest.skip("a Wonderdraft is running")
+    program = tmp_path / name
+    shutil.copy2(shutil.which("sleep"), program)
+    process = subprocess.Popen([str(program), "30"])
+    try:
+        assert WONDERDRAFT_RUNNING() is running
+    finally:
+        process.kill()
+        process.wait()

@@ -2,6 +2,14 @@
 
 Versions follow major.minor.patch.
 
+## 0.4.1 — 2026-12-14
+
+- A program for Intel Macs too. Cartouche offers the build for your Mac's
+  processor. On Intel Macs Worldmap MCP uses cryptography 48.0.1, the last
+  release for them, so `uv tool install` there no longer needs to compile it.
+- A program for 64-bit Linux (Ubuntu 22.04 or later), with executable
+  `.command` shortcuts. Cartouche 1.2.1 offers it on Linux.
+
 ## 0.4.0 — 2026-12-13
 
 - A program for Macs with Apple silicon, with `.command` shortcuts.

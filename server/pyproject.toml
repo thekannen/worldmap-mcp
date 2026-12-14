@@ -1,6 +1,6 @@
 [project]
 name = "worldmap-mcp"
-version = "0.4.0"
+version = "0.4.1"
 description = "Unofficial MCP server for Wonderdraft: drives a running Wonderdraft from an AI assistant"
 # The package index page. License texts must sit beside this file to be
 # packaged, so LICENSE and NOTICE.md here are copies of the repository's.
@@ -20,7 +20,16 @@ classifiers = [
     "Topic :: Games/Entertainment :: Role-Playing",
 ]
 requires-python = ">=3.11"
-dependencies = ["mcp>=2.1,<3"]
+dependencies = [
+    "mcp>=2.1,<3",
+    # cryptography 49 dropped Intel Macs: without this, an Intel Mac compiles a
+    # newer one from source (it needs Rust). mcp needs it at startup.
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    # Everywhere else the cryptography the companions ship
+    # (packaging/constraints.txt). Without it, uv locked 48.0.1, the Intel Mac
+    # one, for every system.
+    "cryptography>=51.0.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
 
 [project.urls]
 Homepage = "https://github.com/thekannen/worldmap-mcp"

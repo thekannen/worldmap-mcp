@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -693,7 +694,7 @@ def test_write_shortcuts_run_the_companion_beside_them(tmp_path):
 def test_write_shortcuts_on_macos_are_executable_command_files(tmp_path):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    release.write_shortcuts(bundle, windows=False)
+    release.write_shortcuts(bundle, windows=False, system="darwin")
     names = sorted(p.name for p in bundle.iterdir())
     assert names == sorted(f"{name}.command" for name in release.SHORTCUTS)
     text = (bundle / "Connect Claude Code.command").read_bytes()
@@ -702,6 +703,31 @@ def test_write_shortcuts_on_macos_are_executable_command_files(tmp_path):
     assert b'exit "$status"' in text
     if os.name != "nt":
         assert all(os.access(bundle / name, os.X_OK) for name in names)
+
+
+def test_linux_shortcuts_leave_out_claude_desktop(tmp_path):
+    # register claude-desktop refuses on Linux, so no shortcut offers it.
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    release.write_shortcuts(bundle, windows=False, system="linux")
+    names = sorted(p.name for p in bundle.iterdir())
+    expected = [n for n in release.SHORTCUTS if n != "Connect Claude Desktop"]
+    assert names == sorted(f"{name}.command" for name in expected)
+    assert release.shortcuts("linux") == {n: release.SHORTCUTS[n] for n in expected}
+    assert release.shortcuts("darwin") == release.SHORTCUTS
+
+
+@pytest.mark.skipif(os.name == "nt", reason="executable bits need a POSIX file system")
+def test_check_posix_bundle_on_linux_needs_no_claude_desktop_shortcut(tmp_path):
+    bundle = tmp_path / release.COMPANION
+    bundle.mkdir()
+    program = bundle / release.COMPANION
+    program.write_bytes(b"program")
+    program.chmod(0o755)
+    release.write_shortcuts(bundle, windows=False, system="linux")
+    release.check_posix_bundle(bundle, system="linux")
+    with pytest.raises(ValueError, match="Connect Claude Desktop"):
+        release.check_posix_bundle(bundle, system="darwin")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the shortcut is a POSIX shell script")
@@ -947,3 +973,33 @@ def test_release_manifest_refuses_a_companion_url_off_the_repositorys_release(tm
         url = "https://example.com/dl/" + archive.name
     with pytest.raises(ValueError, match="companion"):
         release.write_release_manifest(REPO, archive, url, [companion])
+
+
+def test_intel_macs_get_the_last_cryptography_with_intel_mac_wheels():
+    # cryptography 49.0.0 dropped Intel Macs, and builds install wheels only:
+    # the lock gives Intel Macs 48.0.1 and every other system a newer one,
+    # and the package asks for it so a uv install there finds a wheel.
+    intel = "platform_machine == 'x86_64' and sys_platform == 'darwin'"
+    lines = [
+        line.removesuffix("\\").strip()
+        for line in (REPO / release.CONSTRAINTS).read_text(encoding="utf-8").splitlines()
+        if line.startswith("cryptography==")
+    ]
+    assert lines[0] == f"cryptography==48.0.1 ; {intel}"
+    assert len(lines) == 2 and lines[1].endswith(
+        "; platform_machine != 'x86_64' or sys_platform != 'darwin'"
+    )
+    pyproject = (REPO / "server" / "pyproject.toml").read_text(encoding="utf-8")
+    assert "\"cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'\"" in (
+        pyproject
+    )
+    # The development lock follows the same split: without a floor for the
+    # other systems, uv locked 48.0.1 for all of them.
+    newest = lines[1].split(" ;")[0].removeprefix("cryptography==")
+    assert (
+        f"\"cryptography>={newest}; sys_platform != 'darwin' or platform_machine != 'x86_64'\""
+        in pyproject
+    )
+    lock = (REPO / "server" / "uv.lock").read_text(encoding="utf-8")
+    locked = re.findall(r'name = "cryptography"\nversion = "([^"]+)"', lock)
+    assert sorted(locked) == sorted(["48.0.1", newest]), locked

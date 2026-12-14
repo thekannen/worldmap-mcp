@@ -33,9 +33,8 @@ from release import declare_companions  # noqa: E402
 
 PLATFORM = "windows-x64"
 # Every companion build a release carries, one job each; the Windows job
-# builds the rest of the downloads too. No Intel Mac build: the locked
-# cryptography has macOS wheels for arm64 only, and builds use wheels only.
-COMPANION_BUILDS = (PLATFORM, "macos-arm64")
+# builds the rest of the downloads too. No Linux ARM build.
+COMPANION_BUILDS = (PLATFORM, "macos-arm64", "macos-x64", "linux-x64")
 
 
 def companion_asset(version: str, platform: str) -> str:

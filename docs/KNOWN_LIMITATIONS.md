@@ -8,7 +8,15 @@ expect. Work on a map you can afford to lose, and save often.
 - **Windows and Wonderdraft 1.1.8.2**, with Cartouche. Other Wonderdraft
   versions are untested; after a Wonderdraft update, Cartouche switches mods
   off until they list the new version. The program also comes for Macs with
-  Apple silicon (not Intel Macs), untested with Wonderdraft on a Mac.
+  Apple silicon and for Intel Macs; the Intel build is untested on an Intel
+  Mac and carries cryptography 48.0.1, the last release for Intel Macs. It
+  also comes for 64-bit Intel/AMD Linux with glibc 2.35 or newer (Ubuntu
+  22.04 or later; no Linux ARM build). On Linux it was tested only on
+  Ubuntu 24.04 under WSL2, not on a Linux desktop computer or other
+  distributions.
+- **No Connect Claude Desktop on Linux.** `register claude-desktop` handles
+  Claude Desktop's config file on Windows and macOS only; the Linux program
+  has no shortcut for it.
 - **Some tools need Wonderdraft's window to be drawing.** While it is
   minimised, the screen is locked or asleep, or a remote desktop is not on
   screen, these are refused: drawing land with the lasso (`fill_land`,

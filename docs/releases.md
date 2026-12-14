@@ -1,16 +1,23 @@
 # Building release packages
 
 Releases are published on GitHub from a version tag. The release workflow
-(`.github/workflows/release.yml`) builds every download on Windows, and the
-Mac companion on macOS, into a draft release: the Python wheel and source
-archive, the Cartouche mod ZIP and its `mod.json`, the Windows and Mac
-companions, and the Claude desktop extension (`.mcpb`, Windows). After the
+(`.github/workflows/release.yml`) builds every download on Windows, the
+Mac companions on macOS and the Linux companion on Linux, into a draft
+release: the Python wheel and source archive, the Cartouche mod ZIP and its
+`mod.json`, the Windows, Mac and Linux companions, and the Claude desktop
+extension (`.mcpb`, Windows). After the
 release is published, the workflow sends the wheel and source archive to
 PyPI (see Publishing to PyPI). The Windows companion is unsigned; its
 launcher is pinned across releases (see The Windows launcher). The Mac
-companion (Apple silicon) is PyInstaller's own ad-hoc signed program, not
-notarized. There is no Intel Mac build: the locked `cryptography` has macOS
-wheels for Apple silicon only, and builds install wheels only.
+companions (Apple silicon and Intel) are PyInstaller's own ad-hoc signed
+program, not notarized. `cryptography` dropped Intel Macs in 49.0.0, so
+`packaging/constraints.txt` gives Intel Macs 48.0.1, its last release with
+Intel Mac wheels, and every other system the newest; builds install wheels
+only. GitHub's last Intel runner, `macos-15-intel`, is expected to go in
+fall 2027, and the Intel build with it. The Linux companion (64-bit
+Intel/AMD) is unsigned and built on Ubuntu 22.04, so it needs glibc 2.35 or
+newer; there is no Linux ARM build and no `.deb`: Cartouche installs the
+ZIP.
 
 ## Versions and local builds
 
@@ -33,12 +40,16 @@ PyInstaller's bootloader, so it needs the Microsoft C++ build tools
 (GitHub's Windows runners have them). For a quick local test without them,
 add `--stock-bootloader`; tagged builds refuse it.
 
-On a Mac with Apple silicon, `build --companion` makes the Mac companion
-instead (`--mcpb` and the launcher options are for Windows). PyInstaller's
-Mac output can have symbolic links (a framework Python's layout), which Cartouche
-refuses in a companion ZIP, so the build replaces each with a copy of what it
-points to and refuses one that leaves the folder; the ZIP keeps each file's
+On a Mac, `build --companion` makes the Mac companion for the processor of
+the Python running it instead: Apple silicon, or Intel (an x86_64 Python
+under Rosetta builds the Intel one). `--mcpb` and the launcher options are
+for Windows. PyInstaller's Mac output can have symbolic links (a framework
+Python's layout), which Cartouche refuses in a companion ZIP, so the build
+replaces each with a copy of what it points to and refuses one that leaves
+the folder; the ZIP keeps each file's
 Unix mode, so the program and its `.command` shortcuts stay executable.
+On 64-bit Linux it makes the Linux companion the same way; its shortcuts
+are the same `.command` scripts, without Connect Claude Desktop.
 
 Outputs:
 
@@ -47,7 +58,9 @@ Outputs:
 | `worldmap_mcp-<version>-py3-none-any.whl`, `worldmap_mcp-<version>.tar.gz` | The Python package (it carries the mod and the skills), for PyPI and `uv tool install` |
 | `worldmap-mcp-<version>.zip`, `mod.json` | The bridge as a Cartouche mod, and its release manifest for Cartouche's Install Mod... |
 | `worldmap-mcp-companion-<version>-windows-x64.zip` | The Windows companion: the server as a program, no Python needed |
-| `worldmap-mcp-companion-<version>-macos-arm64.zip` | The Mac companion (Apple silicon), with `.command` shortcuts |
+| `worldmap-mcp-companion-<version>-macos-arm64.zip` | The Mac companion for Apple silicon, with `.command` shortcuts |
+| `worldmap-mcp-companion-<version>-macos-x64.zip` | The Mac companion for Intel Macs, with `.command` shortcuts |
+| `worldmap-mcp-companion-<version>-linux-x64.zip` | The Linux companion (64-bit Intel/AMD), with `.command` shortcuts |
 | `worldmap-mcp-<version>.mcpb` | The Claude desktop extension, carrying the Windows companion |
 | `SHA256SUMS` | Checksums of all of the above |
 
@@ -67,8 +80,10 @@ reproducible binaries.
 
 The workflow checks the repository identity, the version (and tag), and the
 offline gate, then builds and smoke-tests everything on `windows-2022`, and
-the Mac companion on `macos-15`. The assembly step takes exactly the named
-downloads, rewrites `mod.json` to declare both companions, and writes
+the Mac companions on `macos-15` (Apple silicon) and `macos-15-intel`
+(Intel), and the Linux companion on `ubuntu-22.04`. The assembly step takes
+exactly the named downloads, rewrites `mod.json` to declare every
+companion, and writes
 `SHA256SUMS`. A
 manual run keeps its downloads as workflow artifacts for 14 days. Pushing a
 `v` tag also creates a draft release with notes from the version's
