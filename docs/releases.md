@@ -67,7 +67,7 @@ reproducible binaries.
 
 The workflow checks the repository identity, the version (and tag), and the
 offline gate, then builds and smoke-tests everything on `windows-2022`, and
-the Mac companion on `macos-14`. The assembly step takes exactly the named
+the Mac companion on `macos-15`. The assembly step takes exactly the named
 downloads, rewrites `mod.json` to declare both companions, and writes
 `SHA256SUMS`. A
 manual run keeps its downloads as workflow artifacts for 14 days. Pushing a
