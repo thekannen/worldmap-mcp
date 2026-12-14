@@ -1,5 +1,7 @@
 # Worldmap MCP: an MCP server for Wonderdraft
 
+[![Listed on Cartouche](https://raw.githubusercontent.com/thekannen/cartouche-mods/main/badge.svg)](https://github.com/thekannen/cartouche-mods)
+
 Build fantasy world maps by asking. Worldmap MCP lets your AI assistant
 (Claude Desktop, Claude Code, Codex or any other MCP client) work in the
 **Wonderdraft map you have open**: sketch continents and coastlines, raise
