@@ -4227,8 +4227,8 @@ def open_map(
 ) -> dict:
     """Open a saved map. Refused while the open map has unsaved changes
     (save_map first), and when Wonderdraft can't read the file (locked,
-    missing or damaged). If `loading` is true, poll get_status until map_open
-    before using other map tools."""
+    missing or damaged). Wait until get_status has map_open and busy false
+    before using other map tools: the map takes a moment to load."""
     return _probe("open_map", path=path)
 
 

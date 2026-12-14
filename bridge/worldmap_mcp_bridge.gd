@@ -134,7 +134,31 @@ func _needs_drawing(cmd, req):
 		return "Rest of the Owl"
 	return ""
 
+const SCENE_SETTLE_FRAMES = 30
+const SCENE_SETTLE_MS = 750
+var _frame = 0
+var _scene_id = 0
+var _scene_frame = 0
+var _scene_ms = 0
+
+# Called every frame, so a reload is seen on the frame it lands.
+func _note_scene():
+	var scene = get_tree().current_scene
+	var id = scene.get_instance_id() if scene != null else 0
+	if id != _scene_id:
+		_scene_id = id
+		_scene_frame = _frame
+		_scene_ms = OS.get_ticks_msec()
+
+func _scene_loading():
+	_note_scene()
+	if _scene_id == 0:
+		return true
+	return _frame - _scene_frame < SCENE_SETTLE_FRAMES or OS.get_ticks_msec() - _scene_ms < SCENE_SETTLE_MS
+
 func _process(_delta):
+	_frame += 1
+	_note_scene()
 	_note_drawing()
 	_track_ai_steps()
 	_panel_tick += 1
@@ -604,6 +628,8 @@ func _map_open():
 	return not get_node(SPLASH_PATH).visible
 
 func _busy(g):
+	if _scene_loading():
+		return "loading the map"
 	if _input_queue.size() > 0:
 		return "carving"
 

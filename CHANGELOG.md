@@ -4,6 +4,9 @@ Versions follow major.minor.patch.
 
 ## 0.4.1 — 2026-12-14
 
+- Fixed: Wonderdraft could close without warning when a map was opened, or
+  a new one made, just after another. Worldmap MCP now waits until the new
+  map has finished loading.
 - A program for Intel Macs too. Cartouche offers the build for your Mac's
   processor. On Intel Macs Worldmap MCP uses cryptography 48.0.1, the last
   release for them, so `uv tool install` there no longer needs to compile it.
