@@ -14,6 +14,13 @@ def _no_update_check(monkeypatch):
     monkeypatch.setenv("WORLDMAP_MCP_UPDATE_CHECK", "0")
 
 
+@pytest.fixture(autouse=True)
+def _scratch_token(monkeypatch, tmp_path):
+    """A command under test that writes the bridge token writes it here, never
+    in the real state folder."""
+    monkeypatch.setenv("WORLDMAP_MCP_TOKEN_FILE", str(tmp_path / "bridge_token"))
+
+
 @pytest.fixture
 def read_line():
     """One line from a child's pipe, or a failure: never a hung suite."""

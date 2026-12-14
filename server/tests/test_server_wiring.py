@@ -75,3 +75,59 @@ def test_cli_register_prints_manual_command_when_client_missing(monkeypatch, tmp
 def test_registration_uses_the_wonderdraft_name(tmp_path):
     argv = client_config.registration_argv("claude-code", Path(tmp_path / "w.exe"))
     assert argv[:6] == ["claude", "mcp", "add", "--scope", "user", "worldmap"]
+
+
+def _registered(client, executable):
+    return client_config.ClientRegistrationResult(registered=True, manual_command=None)
+
+
+def test_connect_writes_a_missing_bridge_token(monkeypatch, tmp_path, capsys):
+    # Installed from Cartouche, nothing else writes the token; the bridge stays off without it.
+    monkeypatch.setattr(client_config, "register_client", _registered)
+    token = tmp_path / "bridge_token"
+    assert cli.main(["register", "claude-code", "--executable", str(tmp_path / "x")]) == 0
+    value = token.read_text(encoding="utf-8").strip()
+    assert len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+    out = capsys.readouterr().out
+    assert f"wrote the bridge token: {token}" in out
+    assert "Restart Wonderdraft" in out
+
+
+def test_connect_keeps_an_existing_bridge_token(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(client_config, "register_client", _registered)
+    token = tmp_path / "bridge_token"
+    token.write_text("a" * 64 + "\n", encoding="utf-8")
+    assert cli.main(["register", "claude-code", "--executable", str(tmp_path / "x")]) == 0
+    assert token.read_text(encoding="utf-8") == "a" * 64 + "\n"
+    assert "bridge token" not in capsys.readouterr().out
+
+
+def test_connect_by_hand_still_writes_the_token(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        client_config,
+        "register_client",
+        lambda client, executable: client_config.ClientRegistrationResult(
+            registered=False, manual_command=["claude", "mcp", "add", "worldmap"]
+        ),
+    )
+    assert cli.main(["register", "claude-code", "--executable", str(tmp_path / "x")]) == 1
+    assert (tmp_path / "bridge_token").is_file()
+
+
+def test_declined_connect_writes_no_token(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        client_config,
+        "register_client",
+        lambda client, executable: client_config.ClientRegistrationResult(
+            registered=False, manual_command=None, declined=True
+        ),
+    )
+    assert cli.main(["register", "claude-code", "--executable", str(tmp_path / "x")]) == 1
+    assert not (tmp_path / "bridge_token").exists()
+
+
+def test_install_from_cartouche_writes_a_missing_token(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.updates, "install_channel", lambda: "cartouche")
+    assert cli.main(["install"]) == 0
+    assert (tmp_path / "bridge_token").is_file()
+    assert "already installed" in capsys.readouterr().out

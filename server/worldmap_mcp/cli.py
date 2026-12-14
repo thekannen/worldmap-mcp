@@ -13,7 +13,19 @@ from pathlib import Path
 
 from . import client_config, installer, updates
 from .bridge_client import BridgeClient, BridgeError
-from .state_paths import write_token
+from .state_paths import token_path, write_token
+
+
+def _ensure_token() -> None:
+    """Write the bridge token if there is none, and say so.
+
+    When Cartouche installs the mod and this program, nothing else writes it,
+    and the bridge stays off without it. An existing token is never replaced:
+    a running bridge would stop accepting this program."""
+    if token_path().is_file():
+        return
+    print(f"wrote the bridge token: {write_token()}")
+    print("Restart Wonderdraft so the bridge reads it.")
 
 
 def _confirm_change(assume_yes: bool):
@@ -120,6 +132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(f"backup of the old file: {result.backup}")
                 print("Restart the app, then check that the server is listed.")
             print(f"registered worldmap with {args.client}: {executable}")
+            _ensure_token()
             return 0
         if result.declined:
             print("Nothing was changed. Run again with --yes to change it without asking.")
@@ -143,6 +156,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif result.manual_command:
             print("Could not register automatically. Run this yourself:")
             print(subprocess.list2cmdline(result.manual_command))
+            _ensure_token()
         return 1
     if args.command == "status":
         try:
@@ -159,6 +173,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Cartouche installed this program with the Worldmap MCP mod, so the bridge "
             "is already installed. Update both from Cartouche."
         )
+        _ensure_token()
         if args.dev_probes:
             print(
                 "--dev-probes was not applied. Turn dev probes on from a Python "

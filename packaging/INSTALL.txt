@@ -23,7 +23,8 @@ Install it from Cartouche.
    Cursor have no add command, so their shortcuts show the config file they
    will change, ask first, back it up and touch only their own entry; Claude
    Code, Codex and VS Code use that app's own add command. The Claude
-   Desktop, Cursor and VS Code ones are untested in those apps. Then restart
+   Desktop, Cursor and VS Code ones are untested in those apps. The first
+   one you run also writes the bridge token Wonderdraft needs. Then restart
    Wonderdraft and your AI app.
    To update, quit your AI app first, then update the mod in Cartouche; once the list has approved the new
    program, Cartouche asks you to install it too (the program's "Install the

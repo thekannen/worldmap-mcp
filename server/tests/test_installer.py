@@ -460,10 +460,14 @@ def test_install_shortcut_under_cartouche_does_nothing(monkeypatch, capsys):
 
     monkeypatch.setattr(installer, "install", refuse)
     assert cli.main(["install"]) == 0
-    assert capsys.readouterr().out.strip() == (
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == (
         "Cartouche installed this program with the Worldmap MCP mod, so the bridge "
         "is already installed. Update both from Cartouche."
     )
+    # The only thing it may do: write a missing token (no token, no bridge).
+    assert out[1].startswith("wrote the bridge token: ")
+    assert out[2:] == ["Restart Wonderdraft so the bridge reads it."]
 
 
 def test_install_shortcut_under_cartouche_says_dev_probes_were_not_applied(monkeypatch, capsys):
