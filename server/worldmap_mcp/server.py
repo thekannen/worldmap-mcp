@@ -4227,9 +4227,20 @@ def open_map(
 ) -> dict:
     """Open a saved map. Refused while the open map has unsaved changes
     (save_map first), and when Wonderdraft can't read the file (locked,
-    missing or damaged). Wait until get_status has map_open and busy false
-    before using other map tools: the map takes a moment to load."""
-    return _probe("open_map", path=path)
+    missing or damaged). Returns once the map has loaded and can be used."""
+    out = _probe("open_map", path=path)
+    # Open reloads Wonderdraft's scene, and the bridge refuses map tools while
+    # the new one settles ("loading the map"): wait, as new_map does.
+    deadline = time.monotonic() + GENERATE_TIMEOUT_SECONDS
+    status: dict = {}
+    while time.monotonic() < deadline:
+        status = _probe("status")
+        if status["map_open"] and not status["busy"]:
+            return out
+        time.sleep(GENERATE_POLL_SECONDS)
+    raise BridgeCommandError(
+        f"the map did not finish loading in {GENERATE_TIMEOUT_SECONDS}s: {status}"
+    )
 
 
 @tool()

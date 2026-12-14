@@ -1130,3 +1130,26 @@ def test_clone_symbols_refuses_copies_without_an_undo_step(monkeypatch):
     )
     with pytest.raises(server.BridgeCommandError, match="no undo step"):
         server.clone_symbols([0, 0, 5, 5], [10, 0])
+
+
+def test_open_map_waits_for_the_map_to_load(monkeypatch):
+    calls = []
+    statuses = iter(
+        [
+            {"map_open": True, "busy": "loading the map"},
+            {"map_open": False, "busy": "loading the map"},
+            {"map_open": True, "busy": False},
+        ]
+    )
+
+    def probe(cmd, **params):
+        calls.append(cmd)
+        if cmd == "open_map":
+            return {"path": params["path"], "loading": False}
+        return next(statuses)
+
+    monkeypatch.setattr(server, "_probe", probe)
+    monkeypatch.setattr(server, "GENERATE_POLL_SECONDS", 0)
+    out = server.open_map("C:/maps/x.wonderdraft_map")
+    assert out == {"path": "C:/maps/x.wonderdraft_map", "loading": False}
+    assert calls == ["open_map", "status", "status", "status"]
