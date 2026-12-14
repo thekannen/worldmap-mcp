@@ -6105,15 +6105,23 @@ func _local_path_error(path, extensions):
 			ext_ok = true
 	if not ext_ok:
 		return "the path must end in %s" % PoolStringArray(extensions).join(" or ")
-	var letter = path.substr(0, 1).to_upper()
-	var local = path.length() > 3 and letter >= "A" and letter <= "Z" and path.substr(1, 2) == ":/"
+	var windows = OS.get_name() == "Windows"
+	var local = false
+	if windows:
+		var letter = path.substr(0, 1).to_upper()
+		local = path.length() > 3 and letter >= "A" and letter <= "Z" and path.substr(1, 2) == ":/"
+	else:
+		# From the root, and never //: no network share.
+		local = path.length() > 1 and path.substr(0, 1) == "/" and path.substr(1, 1) != "/"
 
-	var bad_char = path.find(":", 2) >= 0
+	var bad_char = path.find(":", 2 if windows else 0) >= 0
 	for i in range(path.length()):
 		var code = path.ord_at(i)
 		if code < 32 or "<>\"|?*".find(path.substr(i, 1)) >= 0:
 			bad_char = true
 	if not local or bad_char or path.find("/../") >= 0 or path.find("//", 2) >= 0:
+		if not windows:
+			return "the path must be a full local path, like /path/to/maps/name%s (no network or device paths, no ..)" % extensions[0]
 		return "the path must be a local file with a drive letter, like D:/maps/name%s (no network or device paths, no ..)" % extensions[0]
 	return ""
 
@@ -6131,7 +6139,13 @@ func _own_folder_error(path):
 			return "give the full path, not a short 8.3 name (%s)" % part
 		parts.append(part)
 	var normal = PoolStringArray(parts).join("/")
-	for folder in [OS.get_executable_path().get_base_dir(), OS.get_user_data_dir()]:
+	var folders = [OS.get_executable_path().get_base_dir(), OS.get_user_data_dir()]
+	# On a Mac the program is in Wonderdraft.app/Contents/MacOS; the whole
+	# app is Wonderdraft's own.
+	var exe_dir = OS.get_executable_path().get_base_dir().replace("\\", "/")
+	if exe_dir.ends_with(".app/Contents/MacOS"):
+		folders.append(exe_dir.get_base_dir().get_base_dir())
+	for folder in folders:
 		var root = str(folder).replace("\\", "/").to_lower()
 		while root.ends_with("/"):
 			root = root.substr(0, root.length() - 1)

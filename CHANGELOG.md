@@ -10,6 +10,9 @@ Versions follow major.minor.patch.
 - On macOS and Linux, the update notice recognises a program Cartouche
   installed and links the download for your computer, and `install` sees a
   running Wonderdraft.
+- Fixed on macOS: map, export and picture paths were refused unless they
+  had a drive letter, so nothing could be saved, opened or exported. Full
+  paths from `/` work, with the same refusals as on Windows.
 - Fixed: installed from Cartouche, nothing wrote the bridge token, so every
   tool said "No bridge token". The Connect shortcuts now write it when there
   is none, and keep an existing one; restart Wonderdraft afterwards.

@@ -58,7 +58,8 @@ Re-read it (list_symbols, list_labels, export_map) before saying what's on it.
 Map tools: get_status first; they need an open map. Coordinates are map pixels,
 origin top-left, y grows down. Find textures with list_symbol_assets and pass
 one back verbatim. place_symbol is one undo step. save_map won't replace another
-file unless overwrite=true; ask the user first. Map paths are local drive-letter paths.
+file unless overwrite=true; ask the user first. Map paths are full local paths
+(with a drive letter on Windows).
 
 {skills}Building a map: new_map or generate_land / import_land -> fill_land /
 brush_stroke / edit_land -> roughen_coast -> carve_river, add_lake ->
@@ -1679,8 +1680,8 @@ def import_land(
         str | None,
         Field(
             description=(
-                "The user's own heightmap image instead: a local drive-letter .png or "
-                ".jpg path; its red channel is the height (bright = land), stretched "
+                "The user's own heightmap image instead: a full local path to a .png or "
+                ".jpg; its red channel is the height (bright = land), stretched "
                 "to the map."
             )
         ),
@@ -1839,11 +1840,7 @@ def set_sea_level(
 def export_map(
     path: Annotated[
         str,
-        Field(
-            description=(
-                "Local drive-letter path ending .png, .jpg/.jpeg or .webp, matching format."
-            )
-        ),
+        Field(description=("Full local path ending .png, .jpg/.jpeg or .webp, matching format.")),
     ],
     format: Annotated[str, Field(description="png, jpeg or webp (default png).")] = "png",
     upscale: Annotated[bool, Field(description="Render at 2x (default false).")] = False,
@@ -1889,7 +1886,7 @@ def export_map(
 
 @tool()
 def export_uvtt(
-    path: Annotated[str, Field(description="Local drive-letter path ending .dd2vtt.")],
+    path: Annotated[str, Field(description="Full local path ending .dd2vtt.")],
     ppi: Annotated[
         int,
         Field(
@@ -3979,7 +3976,7 @@ def place_image(
         str,
         Field(
             description=(
-                "Your own .png picture, a local path with a drive letter; not from "
+                "Your own .png picture, a full local path; not from "
                 "Wonderdraft's own folders. Transparent PNGs work best."
             )
         ),
@@ -4187,7 +4184,7 @@ def save_map(
         str,
         Field(
             description=(
-                "Local drive-letter path ending .wonderdraft_map; empty (default) "
+                "Full local path ending .wonderdraft_map; empty (default) "
                 "saves to the map's own file."
             )
         ),
