@@ -78,6 +78,20 @@ for a dark, muddy sea under a heavy vignette; `check_map` names them
    than about 3% of the map's height (size about 30-50 on a 1080 px tall
    map), with a smaller subtitle if the brief has one.
 
+## 3b. Legend
+
+For a regional or local map, and any map whose symbols need explaining:
+
+1. List what the map uses: one symbol per settlement rank, then roads, rivers,
+   borders, special sites. 5-10 rows; leave out what explains itself.
+2. `add_box(rect, style)` in an empty corner, big enough for the title and
+   the scale bar too, so that they share one panel.
+3. One row each, evenly spaced: the same texture as on the map
+   (`place_symbols`, all about one row high; inside a box they draw on top),
+   or a short `draw_path` in the road's or border's own style, then
+   `add_label` to its right, names starting at one x.
+4. `screenshot(rect=...)` of it: every row readable, nothing over the edge.
+
 ## 4. Scale bar (required)
 
 `set_scale_bar(x, y, width, segments=4-5, segment_distance=round number, units="Miles" or "Leagues", numbers="ends")`
@@ -116,6 +130,10 @@ it. `check_map` names those as `under_frame`: move them inward. `set_frame(scale
 2. `save_map`.
 3. `export_map(path, format="png")` (or `upscale=true` for print). Ask the
    user before replacing an existing file.
+   For a hex crawl or a map the players uncover as they travel, with the Hex
+   Crawl mod on: number the grid with `hex_crawl(show=true)`, mark what they
+   have seen with `mark_cells`, and hand them `export_player_map`, never the
+   full export.
 4. Look at the export at full size, then judge it with
    [worldmap-visual-review](../worldmap-visual-review/SKILL.md).
 

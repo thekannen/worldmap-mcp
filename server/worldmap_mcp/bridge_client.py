@@ -110,8 +110,10 @@ class BridgeClient:
             sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
         except OSError as exc:
             raise BridgeUnavailableError(
-                f"Nothing answered on {self.host}:{self.port}. Is Wonderdraft running with "
-                f"the bridge loaded? ({exc})"
+                f"Nothing answered on {self.host}:{self.port}. Ask the user to check that "
+                f"the Worldmap MCP bridge mod is switched on in Cartouche (a newly "
+                f"installed mod starts switched off), then restart Wonderdraft: an open "
+                f"Wonderdraft loads mods only when it starts. ({exc})"
             ) from exc
         with sock:
             client_nonce = secrets.token_hex(16)
@@ -179,7 +181,10 @@ class BridgeClient:
 
     @staticmethod
     def _send(sock: socket.socket, value: dict) -> None:
-        sock.sendall((json.dumps(value) + "\n").encode())
+        try:
+            sock.sendall((json.dumps(value) + "\n").encode())
+        except OSError as exc:
+            raise BridgeProtocolError(f"Bridge closed the connection ({exc})") from exc
 
     @staticmethod
     def _read(sock: socket.socket, deadline: float) -> dict:
@@ -193,6 +198,8 @@ class BridgeClient:
                 chunk = sock.recv(65536)
             except TimeoutError as exc:
                 raise BridgeProtocolError("Bridge did not answer in time") from exc
+            except OSError as exc:
+                raise BridgeProtocolError(f"Bridge closed the connection ({exc})") from exc
             if not chunk:
                 raise BridgeProtocolError("Bridge closed the connection without a full line")
             buf.extend(chunk)

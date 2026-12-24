@@ -47,7 +47,8 @@ towns still stood off the water.
 2. **Cities (2-6).** Other river mouths, confluences, the head of big bays,
    the foot of a pass. About 14% of the map's width apart.
 3. **Towns.** About half on a coast, river or lake, within about 0.5% of the
-   map's width of the water; the rest on roads and smaller streams. About 6%
+   map's width of the water (`check_map` reports `dry_settlements` when under
+   a third of all places are near it); the rest on roads and smaller streams. About 6%
    of the map's width apart, closer in rich lowland, far apart in hills.
 4. **Villages.** Fill farmland between towns, fairly evenly, each with room
    round it.
@@ -60,11 +61,15 @@ a busy one). Do not place more than the labels can carry.
 Spacing in travel: once the scale is planned, `measure([[x1, y1], [x2, y2]])`
 gives the distance in the scale bar's units (set it first, from finishing):
 market towns about a day's travel apart (15-25 miles), cities several days.
+`check_map` gives each place's `nearest_px`, the distance to the next one.
 
 Place them with `place_symbols` in one batch per rank, on `layer=1` so
 forests do not hide them. Clear trees from each town site first
 (`delete_items(kind="symbols", polygon=[...])` round it, a little wider
-than the town): towns sit in clearings.
+than the town): towns sit in clearings. If the reply has `taken_back`, the
+user's Symbols mod kept some off water, a path or a filled grid cell: move
+those and place them again; use `mod_rules=false` only where the spot is meant,
+such as a lighthouse on a rock or a bridge on a road.
 
 ## 3. Roads
 
@@ -82,8 +87,12 @@ coasts, through passes, never straight over a ridge.
    `route` is the line drawn. Without it, give points every 3-6% of the
    map's width that bend with the land; straight lines read as railways.
 4. A road goes somewhere. Dead ends only to a mine, castle or port.
-5. Where a road crosses a forest, delete the trees along it.
-6. Sea routes (optional): `draw_path` with a dotted style from
+5. The world goes on past the frame. Where land meets the map's edge, run the
+   main roads near it off the map: the last point on the edge itself (x or y
+   0, or the map's width or height), toward the next place out there. No road
+   leaves over sea or a range without a pass.
+6. Where a road crosses a forest, delete the trees along it.
+7. Sea routes (optional): `draw_path` with a dotted style from
    `list_path_styles` in a pale blue, hugging coasts, then out to sea.
 
 ## 4. Realms and regions

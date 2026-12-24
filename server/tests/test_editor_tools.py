@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from test_bridge_client import TOKEN, FakeBridge
@@ -64,6 +65,7 @@ def test_server_lists_editor_tools():
             lambda: server.place_symbol("res://sprites/trees/a/b", 10, 20, rotation=45),
             {
                 "cmd": "place_symbol",
+                "mod_rules": True,
                 "texture": "res://sprites/trees/a/b",
                 "x": 10,
                 "y": 20,
@@ -193,6 +195,7 @@ def test_server_lists_editor_tools():
             lambda: server.place_symbol("res://a", 1, 2, colors=["#000000"] * 3),
             {
                 "cmd": "place_symbol",
+                "mod_rules": True,
                 "texture": "res://a",
                 "x": 1,
                 "y": 2,
@@ -344,7 +347,9 @@ def test_range_foothills_are_sized_against_the_mountains(monkeypatch):
 
     placed = []
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     server.scatter_symbols(
         spine=[[400, 500], [1400, 500]],
         width=200,
@@ -440,7 +445,9 @@ def _tree_probe(placed):
 def test_symbol_width_sets_the_scale_from_the_textures(monkeypatch):
     placed = []
     monkeypatch.setattr(server, "_probe", _tree_probe(placed))
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     server.scatter_symbols(
         area=[[100, 100], [700, 100], [700, 500], [100, 500]],
         set="_hd_oak",
@@ -456,7 +463,9 @@ def test_symbol_width_sets_the_scale_from_the_textures(monkeypatch):
 def test_a_forest_keeps_its_trees_from_merging(monkeypatch):
     placed = []
     monkeypatch.setattr(server, "_probe", _tree_probe(placed))
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     out = server.scatter_symbols(
         area=[[100, 100], [900, 100], [900, 600], [100, 600]],
         set="_hd_oak",
@@ -902,7 +911,9 @@ def test_a_range_tapers_to_smaller_peaks_at_its_ends(monkeypatch):
     placed = []
     probe, _ = _owl_probe(PEAKS)
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     server.scatter_symbols(
         spine=[[300, 500], [1600, 500]],
         width=150,
@@ -924,7 +935,9 @@ def test_a_range_can_follow_the_coast_inland(monkeypatch):
     placed = []
     probe, asked = _owl_probe(PEAKS, grid_rows=rows)
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     out = server.scatter_symbols(
         spine=[[300, 700], [1600, 500]],
         width=60,
@@ -953,7 +966,9 @@ def test_forest_on_a_spine_lines_the_range_with_woods(monkeypatch):
     placed = []
     probe, _ = _owl_probe(PINES, grid_rows=["#" * 96] * 54)
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     out = server.scatter_symbols(
         spine=[[300, 500], [1600, 500]],
         width=150,
@@ -973,7 +988,9 @@ def test_cover_scatters_in_clumps_and_excludes_forest(monkeypatch):
     placed = []
     probe, _ = _owl_probe(PINES)
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     area = [[100, 100], [1700, 100], [1700, 1000], [100, 1000]]
     out = server.scatter_symbols(area=area, set="pines", count=200, spacing=24, cover=0.3, seed=3)
     assert out["placed"] > 100 and out["patches"] >= 2
@@ -1016,7 +1033,9 @@ def test_foothill_woods_and_a_coastal_range_stay_on_land(monkeypatch):
     placed = []
     probe, _ = _owl_probe(PINES + PEAKS, grid_rows=rows)
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     server.scatter_symbols(
         spine=[[300, 250], [1600, 250]],
         width=60,
@@ -1047,7 +1066,9 @@ def test_woods_judge_the_land_where_the_tree_is_drawn(monkeypatch):
     placed = []
     probe, _ = _owl_probe(tall, grid_rows=rows)
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     server.scatter_symbols(
         spine=[[300, 250], [1600, 250]],
         width=60,
@@ -1153,3 +1174,106 @@ def test_open_map_waits_for_the_map_to_load(monkeypatch):
     out = server.open_map("C:/maps/x.wonderdraft_map")
     assert out == {"path": "C:/maps/x.wonderdraft_map", "loading": False}
     assert calls == ["open_map", "status", "status", "status"]
+
+
+def _check_map_world(monkeypatch, tmp_path, layers):
+    """check_map against a stub map: land throughout, one stream that ends
+    nowhere in the averaged layers. `layers` answers the map_layers command."""
+    monkeypatch.setenv("WORLDMAP_MCP_STATE_DIR", str(tmp_path))
+    asked = []
+
+    def probe(cmd, **params):
+        asked.append((cmd, params))
+        if cmd == "land_grid":
+            size = {"w": 1920, "h": 1080}
+            return {"map_size": size, "grid": {"w": 4, "h": 2}, "rows": ["4#", "4#"]}
+        if cmd == "map_layers":
+            return layers(params)
+        return {"map_size": {"w": 1920, "h": 1080}, "busy": False}
+
+    monkeypatch.setattr(server, "_probe", probe)
+    monkeypatch.setattr(server, "_all_symbols", lambda: [])
+    monkeypatch.setattr(server, "_all_labels", lambda: [])
+    monkeypatch.setattr(server, "set_map_style", lambda: {"style": {}})
+    monkeypatch.setattr(
+        server, "export_map", lambda path, overwrite: Path(path).write_bytes(b"png")
+    )
+    monkeypatch.setattr(server.landread, "sea_brightness", lambda png, mask: None)
+    return asked
+
+
+def test_check_map_reads_the_rivers_from_the_averaged_layers(monkeypatch, tmp_path):
+    blank, stream = "20#", "8#5~7#"
+    asked = _check_map_world(
+        monkeypatch,
+        tmp_path,
+        lambda params: {
+            "grid": {"w": 20, "h": 11},
+            "land": [blank] * 5 + [stream] + [blank] * 5,
+        },
+    )
+    out = server.check_map()
+    assert [params for cmd, params in asked if cmd == "map_layers"] == [{"cells": 240}]
+    assert "loose_rivers" in {f["check"] for f in out["findings"]}
+
+
+def test_check_map_still_answers_when_the_rivers_cannot_be_read(monkeypatch, tmp_path):
+    def slow(params):
+        raise errors.BridgeUnavailableError("timed out")
+
+    _check_map_world(monkeypatch, tmp_path, slow)
+    out = server.check_map()
+    assert "no_frame" in {f["check"] for f in out["findings"]}
+    assert "rivers" in out["not_checked"]
+
+
+def test_check_map_says_it_sees_towns_on_rivers():
+    # It said it could not, while the code counted rivers as water.
+    doc = " ".join(server.check_map.__doc__.split())
+    assert "towns on rivers" not in doc and "sea, lake or river" in doc
+
+
+def test_create_detail_map_waits_when_the_bridge_is_too_busy_to_answer(monkeypatch):
+    sizes = iter([{"w": 1920, "h": 1080}, {"w": 8000, "h": 7800}])
+
+    def probe(cmd, **params):
+        if cmd == "detail_map":
+            raise errors.BridgeProtocolError("Bridge did not answer in time")
+        return {"map_open": True, "busy": False, "map_size": next(sizes), "map_file": None}
+
+    monkeypatch.setattr(server, "_probe", probe)
+    monkeypatch.setattr(server.time, "sleep", lambda s: None)
+    out = server.create_detail_map([300, 300, 800, 780], zoom=10)
+    assert out == {
+        "rect": [300, 300, 800, 780],
+        "zoom": 10,
+        "map_size": {"w": 8000, "h": 7800},
+    }
+
+
+def test_export_map_waits_while_a_big_render_holds_the_bridge(monkeypatch, tmp_path):
+    target = tmp_path / "big.png"
+    answers = iter([{"busy": False}, None, {"busy": "exporting"}, None, {"busy": False}])
+
+    def probe(cmd, **params):
+        if cmd == "export_map":
+            target.write_bytes(b"png")
+            return {"path": str(target), "format": "png"}
+        answer = next(answers)
+        if answer is None:
+            raise errors.BridgeProtocolError("Bridge did not answer in time")
+        return answer
+
+    monkeypatch.setattr(server, "_probe", probe)
+    monkeypatch.setattr(server.time, "sleep", lambda s: None)
+    assert server.export_map(str(target))["bytes"] == 3
+    assert list(answers) == []  # waited until Wonderdraft said it was done
+
+
+def test_a_bridge_that_never_answers_again_is_still_reported(monkeypatch):
+    def probe(cmd, **params):
+        raise errors.BridgeProtocolError("Bridge did not answer in time")
+
+    monkeypatch.setattr(server, "_probe", probe)
+    with pytest.raises(errors.WorldmapMCPError, match="not answering"):
+        server._wait_idle("export the map", seconds=0.05)

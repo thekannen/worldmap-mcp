@@ -99,7 +99,10 @@ Never upside down: rotate so names read from the bottom or the right
    way to labels.
 4. Run `check_layout()` again until `clean` is true, or only overlaps you
    chose to keep remain (a region name across faint hills is fine).
-5. `check_map()` also judges the size ladder (`label_ladder`): fix it before
+5. `check_layout` does not see water. `check_map()` does: `label_on_river`
+   names each settlement name lying across a river or lake; move it to a dry
+   side (`label_symbol` does not look for water either).
+6. `check_map()` also judges the size ladder (`label_ladder`): fix it before
    finishing. Quote both checks as they returned.
 
 ## 4. Look

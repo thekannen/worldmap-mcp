@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "min_server": "0.5.0",
   "skills": [
     {
       "name": "worldmap-art-direction",
@@ -16,9 +17,22 @@
       "minimum_protocol": 2
     },
     {
+      "name": "worldmap-region",
+      "path": "skills/worldmap-region/SKILL.md",
+      "triggers": ["regional map", "detail map", "zoom in", "part of a map", "neighbouring region"],
+      "requires": [
+        "worldmap-terrain",
+        "worldmap-settlements",
+        "worldmap-labels",
+        "worldmap-finishing",
+        "worldmap-visual-review"
+      ],
+      "minimum_protocol": 2
+    },
+    {
       "name": "worldmap-landmass",
       "path": "skills/worldmap-landmass/SKILL.md",
-      "triggers": ["coastline", "landmass", "islands", "continent"],
+      "triggers": ["coastline", "landmass", "islands", "continent", "rebuild a map from a picture"],
       "requires": [],
       "minimum_protocol": 2
     },

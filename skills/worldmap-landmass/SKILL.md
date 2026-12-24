@@ -1,6 +1,6 @@
 ---
 name: worldmap-landmass
-description: Use when drawing the land of a Wonderdraft map - the canvas and frame, the main landmass, its coasts, bays and islands, and the water and coast look.
+description: Use when drawing the land of a Wonderdraft map - the canvas and frame, the main landmass, its coasts, bays and islands, and the water and coast look - or when redrawing a lost map from a picture of it (PNG, JPEG, scan).
 ---
 
 # Landmass, coasts and islands
@@ -153,6 +153,38 @@ full 30-point treatment of section 3.
 4. The pale shallow band comes with the finish (`shade_shallows`, after the
    land is final): the coast effect alone is a thin line, not the band the
    reference charts show.
+
+## 7. Rebuilding a map from its picture
+
+When the user has only a picture of their map. Say first what they get: a new,
+editable map redrawn to match, not the old file back. This section takes the
+place of sections 2-5 for the land, and the shape numbers do not apply: the
+picture decides the shape.
+
+1. `new_map(width, height)` in the picture's proportions, best at its own size.
+   A point in the picture times map width / picture width is the map's point.
+   Frame on, like the picture's (section 1).
+2. Make a second picture of the land alone: white land and black sea, nothing
+   else, in the same proportions. Use your own code or image tools, or ask the
+   user to paint one. Neither: do step 4 first, then draw the land over the
+   trace with `fill_land`. Picking by colour leaves faults, so look at the
+   result and mend it: stained corners and names on the sea black; rivers,
+   symbols and names on the land white. A lake stays black. Under the frame
+   and the title box, carry on the land or sea beside them.
+3. `import_land(path=that picture)`. Import never the coloured picture: its
+   brightness is read as height, so rivers come out as sea channels and towns
+   as pits. Do not `roughen_coast` afterwards; the coast is already the map's.
+4. `set_trace_image(path=the coloured picture, scale=map width / picture width, opacity=0.5, sorting="top")`
+   and `screenshot(fit_map=true)`: the two coasts should lie on each other.
+   If not, mend the land picture and import again before anything else is on
+   the map.
+5. The rest by the build loop, one stage at a time, the trace image showing
+   where: rivers, ranges, forests, towns, roads, borders, names. After each,
+   compare with the picture, fix, and `save_map`. Use the nearest symbols and
+   fonts this Wonderdraft has and say which differ. Ask about a name you
+   cannot read; never guess it.
+6. `set_trace_image(clear=true)` at the end. The scale bar comes from the
+   picture's, checked as [region](../worldmap-region/SKILL.md) section 1 says.
 
 ## Checks (the gate before terrain)
 

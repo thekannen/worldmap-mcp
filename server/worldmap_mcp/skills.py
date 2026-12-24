@@ -98,6 +98,7 @@ def listing(library: Library | None = None) -> dict[str, Any]:
         "note": (
             "To build a map, start with get_skill(name='worldmap-art-direction'): it "
             "plans the map and sends you through the build loop and each stage's skill. "
+            "For a closer map of part of an existing map, start with worldmap-region. "
             "To fix or judge one part, read the skill that fits, then the files it "
             "links to with get_skill(file=...)."
         ),

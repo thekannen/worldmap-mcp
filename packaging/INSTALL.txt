@@ -15,11 +15,13 @@ Install it from Cartouche.
    that exact file; until then it installs the mod alone and says the
    program is waiting for the list's check. The list's approval is not a
    safety check; the program runs with your permissions when you start it.
+   Then switch the mod on in Cartouche's mod list: a new mod starts switched
+   off, for safety.
    Cartouche never starts the program. Select the mod and press "Program
    folder" in its details pane (it is
-   %LOCALAPPDATA%\Cartouche\companions\worldmap-mcp). In that folder run
-   the shortcut for your AI app (quit that app first, run the shortcut, then
-   start the app): Connect Claude Code, Connect Codex, Connect
+   %LOCALAPPDATA%\Cartouche\companions\worldmap-mcp), and open the
+   worldmap-mcp folder inside it. Quit your AI app, double-click the shortcut
+   for it there, then start the app: Connect Claude Code, Connect Codex, Connect
    Claude Desktop, Connect Cursor or Connect VS Code. Claude Desktop and
    Cursor have no add command, so their shortcuts show the config file they
    will change, ask first, back it up and touch only their own entry; Claude
@@ -31,6 +33,9 @@ Install it from Cartouche.
    program, Cartouche asks you to install it too (the program's "Install the
    bridge" shortcut does nothing then, because the mod is already
    installed). Removing the mod in Cartouche removes its program.
+   Next time, the mod is still on and your AI app still connected: start
+   Wonderdraft, open your map, then start your AI app and ask if it can see
+   the map.
    You can stop here.
 
 Otherwise pick one way to get the server.
@@ -52,7 +57,7 @@ B. The companion, no Python needed: unpack
 C. The Claude desktop app: open worldmap-mcp-<version>.mcpb and install the
    extension. Claude starts the server itself. Then install the mod with
    Cartouche's Install Mod... (worldmap-mcp-<version>.zip, or the link to
-   the release's mod.json) and skip to step 3.
+   the release's mod.json), switch it on there and skip to step 3.
 
 D. From the wheel on the release page (Python 3.11 or newer, with uv):
      uv tool install --python 3.11 worldmap_mcp-<version>-py3-none-any.whl
@@ -62,7 +67,8 @@ Then:
 1. Close Wonderdraft and install the bridge as a Cartouche mod:
      worldmap-mcp install
    (Or use Cartouche's Install Mod... with worldmap-mcp-<version>.zip, or
-   unpack its worldmap-mcp folder into Cartouche's mods folder yourself.)
+   unpack its worldmap-mcp folder into Cartouche's mods folder yourself;
+   then switch the mod on in Cartouche, which `install` does for you.)
 
 2. Register the server with your MCP client, for example Claude Code:
      worldmap-mcp register claude-code

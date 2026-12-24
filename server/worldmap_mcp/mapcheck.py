@@ -60,6 +60,25 @@ WATER_NAME = re.compile(
 )
 # How far to look for water from a settlement, as a share of the map's width.
 WATER_SEARCH = 0.3
+# A settlement this near water (a share of the map's width, past its own
+# symbol) stands on it. About half of real towns do; under a third, with
+# enough of them to judge, reads as scattered without regard to the rivers.
+NEAR_WATER = 0.02
+DRY_MIN_SETTLEMENTS = 6
+DRY_SHARE = 1 / 3
+MAX_SETTLEMENTS = 40
+# A settlement's name is level and beside its symbol: within this many of its
+# own heights of the symbol's box. Rivers' names follow the river, turned.
+NAME_REACH = 1.5
+NAME_LEVEL = 10  # degrees
+# This share of a name's box over freshwater crosses the river, not brushes it.
+NAME_WET = 0.1
+FRESH_NAME = re.compile(
+    r"\b(river|lake|loch|mere|tarn|pond|brook|stream|creek|beck|burn|rill|falls|water|waters)\b",
+    re.IGNORECASE,
+)
+# A stream shorter than this share of the map's long side is a pond or a moat.
+LOOSE_MIN = 0.03
 
 
 def _finding(check: str, detail: str, skill: str, **extra) -> dict:
@@ -111,6 +130,114 @@ def _water_distance(
     return None
 
 
+def _name_owner(label: dict, settlements: list[dict]) -> dict | None:
+    """The settlement a label names: the nearest one whose symbol it sits
+    beside, if the label is level and not a water name; else None."""
+    if not label.get("w") or not label.get("h"):
+        return None
+    turn = abs(float(label.get("rotation") or 0)) % 360
+    text = str(label.get("text", ""))
+    if min(turn, 360 - turn) > NAME_LEVEL or FRESH_NAME.search(text) or WATER_NAME.search(text):
+        return None
+    best, best_gap = None, NAME_REACH * float(label["h"])
+    for s in settlements:
+        dx = abs(float(label["x"]) - float(s.get("cx", s["x"])))
+        dy = abs(float(label["y"]) - float(s.get("cy", s["y"])))
+        gap = math.hypot(
+            max(0.0, dx - (float(label["w"]) + float(s.get("w") or 0)) / 2),
+            max(0.0, dy - (float(label["h"]) + float(s.get("h") or 0)) / 2),
+        )
+        if gap <= best_gap:
+            best, best_gap = s, gap
+    return best
+
+
+def _wet_share(label: dict, is_fresh: Callable[[float, float], bool]) -> float:
+    """How much of a level label's box lies over freshwater, 0 to 1."""
+    x, y, w, h = (float(label[k]) for k in ("x", "y", "w", "h"))
+    spots = [
+        (x + w * ((i + 0.5) / 24 - 0.5), y + h * k) for i in range(24) for k in (-0.25, 0.0, 0.25)
+    ]
+    return sum(is_fresh(px, py) for px, py in spots) / len(spots)
+
+
+def _loose_rivers(rows: list[str], map_w: float, map_h: float) -> list[dict]:
+    """Streams that reach no water: freshwater cells joined to no sea, lake,
+    other river or map edge. `rows` is read_map_layers' land grid (. sea,
+    # land, ~ river, o lake). Each gives its bbox, and the closest pair of
+    points between it and other water (`end` on it, `water` off it)."""
+    gh, gw = len(rows), len(rows[0]) if rows else 0
+    if not gw:
+        return []
+    cw, ch = map_w / gw, map_h / gh
+    # Off the map, or under the frame, is an end: nobody sees past it.
+    edge_x = max(1, round(FRAME_BAND * min(map_w, map_h) / cw))
+    edge_y = max(1, round(FRAME_BAND * min(map_w, map_h) / ch))
+
+    def around(x: int, y: int):
+        for ny in range(max(0, y - 1), min(gh, y + 2)):
+            for nx in range(max(0, x - 1), min(gw, x + 2)):
+                if (nx, ny) != (x, y):
+                    yield nx, ny
+
+    def point(cell: tuple[int, int]) -> list[int]:
+        return [round((cell[0] + 0.5) * cw), round((cell[1] + 0.5) * ch)]
+
+    seen: set[tuple[int, int]] = set()
+    loose = []
+    for y0 in range(gh):
+        for x0 in range(gw):
+            if rows[y0][x0] != "~" or (x0, y0) in seen:
+                continue
+            seen.add((x0, y0))
+            stream, stack, ends = [], [(x0, y0)], False
+            while stack:
+                x, y = stack.pop()
+                stream.append((x, y))
+                if x < edge_x or y < edge_y or x >= gw - edge_x or y >= gh - edge_y:
+                    ends = True
+                for cell in around(x, y):
+                    kind = rows[cell[1]][cell[0]]
+                    if kind in ".o":
+                        ends = True
+                    elif kind == "~" and cell not in seen:
+                        seen.add(cell)
+                        stack.append(cell)
+            xs, ys = [x for x, _ in stream], [y for _, y in stream]
+            span = max((max(xs) - min(xs) + 1) * cw, (max(ys) - min(ys) + 1) * ch)
+            if ends or span < LOOSE_MIN * max(map_w, map_h):
+                continue
+            # Spread out over the land until other water is met.
+            start = {cell: cell for cell in stream}
+            ring, met = list(stream), None
+            while ring and met is None:
+                following = []
+                for cell in ring:
+                    for step in around(*cell):
+                        if step in start:
+                            continue
+                        start[step] = start[cell]
+                        if rows[step[1]][step[0]] != "#":
+                            gap = math.dist(step, start[step])
+                            if met is None or gap < met[0]:
+                                met = (gap, start[step], step)
+                        following.append(step)
+                ring = following
+            loose.append(
+                {
+                    "bbox": [
+                        round(min(xs) * cw),
+                        round(min(ys) * ch),
+                        round((max(xs) - min(xs) + 1) * cw),
+                        round((max(ys) - min(ys) + 1) * ch),
+                    ],
+                    "end": point(met[1]) if met else None,
+                    "water": point(met[2]) if met else None,
+                }
+            )
+    return loose
+
+
 def check(
     land: dict,
     is_land: Callable[[float, float], bool],
@@ -123,8 +250,19 @@ def check(
     sea_brightness: float | None = None,
     style: dict | None = None,
     is_fresh: Callable[[float, float], bool] | None = None,
+    rivers: list[str] | None = None,
 ) -> dict:
     findings: list[dict] = []
+
+    def is_wet(x: float, y: float) -> bool:
+        """Freshwater by the point samples, or by the averaged rows, which
+        show streams too thin for the samples to hit."""
+        if is_fresh is not None and is_fresh(x, y):
+            return True
+        if not rivers or not (0 <= x < map_w and 0 <= y < map_h):
+            return False
+        row = rivers[int(y * len(rivers) / map_h)]
+        return row[int(x * len(row) / map_w)] in "~o"
 
     fraction = float(land.get("land_fraction", 0))
     if fraction < LAND_MIN:
@@ -221,6 +359,89 @@ def check(
                 count=len(oversized),
             )
         )
+
+    if rivers:
+        loose = _loose_rivers(rivers, map_w, map_h)
+        if loose:
+            where = "; ".join(
+                f"from {r['end']} to water at {r['water']}" if r["water"] else f"bbox {r['bbox']}"
+                for r in loose[:MAX_EXAMPLES]
+            )
+            findings.append(
+                _finding(
+                    "loose_rivers",
+                    f"{len(loose)} rivers reach no sea, lake, larger river or map edge. Shortest "
+                    f"gaps: {where}. Undo and carve again with the last point on the water it "
+                    "feeds, or carve the gap. Leave one only if it dries up in a desert.",
+                    "terrain",
+                    count=len(loose),
+                    rivers=loose[:MAX_EXAMPLES],
+                )
+            )
+
+    def in_box(s: dict) -> bool:  # a legend's symbols are not places
+        x, y = float(s.get("cx", s["x"])), float(s.get("cy", s["y"]))
+        return any(
+            0 <= x - float(b["x"]) <= float(b["w"]) and 0 <= y - float(b["y"]) <= float(b["h"])
+            for b in overlays.get("boxes", [])
+        )
+
+    settlements = [
+        s
+        for s in symbols
+        if s.get("type", "symbol") == "symbol"
+        and not in_box(s)
+        and any(w in str(s.get("texture", "")).lower() for w in SETTLEMENT_WORDS)
+    ]
+    spots = [(float(s.get("cx", s["x"])), float(s.get("cy", s["y"]))) for s in settlements]
+    places = []
+    dry = 0
+    for i, (s, (cx, cy)) in enumerate(zip(settlements, spots, strict=True)):
+        water = _water_distance(cx, cy, is_land, WATER_SEARCH * map_w, is_wet)
+        reach = NEAR_WATER * map_w + max(float(s.get("w") or 0), float(s.get("h") or 0)) / 2
+        dry += water is None or water > reach
+        others = [math.dist((cx, cy), spot) for j, spot in enumerate(spots) if j != i]
+        places.append(
+            {
+                "name": _name(str(s.get("texture", ""))),
+                "x": round(float(s["x"])),
+                "y": round(float(s["y"])),
+                "water_px": water,
+                "nearest_px": round(min(others)) if others else None,
+            }
+        )
+    if len(places) >= DRY_MIN_SETTLEMENTS and len(places) - dry < DRY_SHARE * len(places):
+        findings.append(
+            _finding(
+                "dry_settlements",
+                f"{dry} of {len(places)} settlements stand away from water (over about "
+                f"{NEAR_WATER * map_w:.0f} px from any sea, lake or river; see settlements' "
+                "water_px). Most cities and about half the towns stand on water: move them to "
+                "it, or bring them a stream. Leave it only in a dry country.",
+                "settlements",
+                count=dry,
+            )
+        )
+    if len(places) > MAX_SETTLEMENTS:  # list the ones to look at: the driest
+        places.sort(key=lambda p: -(math.inf if p["water_px"] is None else p["water_px"]))
+
+    if is_fresh is not None:
+        wet = [
+            str(lb.get("text", ""))
+            for lb in labels
+            if _name_owner(lb, settlements) is not None and _wet_share(lb, is_fresh) > NAME_WET
+        ]
+        if wet:
+            findings.append(
+                _finding(
+                    "label_on_river",
+                    f"{len(wet)} settlement names lie across a river or lake: "
+                    f"{', '.join(wet[:MAX_EXAMPLES])}. Move each to a dry side of its symbol "
+                    "(edit_labels move_to).",
+                    "labels",
+                    count=len(wet),
+                )
+            )
 
     sizes = sorted({round(float(lb["size"]) / 2) * 2 for lb in labels if lb.get("size")})
     if len(labels) >= LADDER_MIN_LABELS and sizes:
@@ -338,25 +559,11 @@ def check(
         "label_sizes": sizes,
         "labels_over_terrain": over_terrain,
         "sea_brightness": sea_brightness,
-        "settlements": [
-            {
-                "name": _name(str(s.get("texture", ""))),
-                "x": round(float(s["x"])),
-                "y": round(float(s["y"])),
-                "water_px": _water_distance(
-                    float(s.get("cx", s["x"])),
-                    float(s.get("cy", s["y"])),
-                    is_land,
-                    WATER_SEARCH * map_w,
-                    is_fresh,
-                ),
-            }
-            for s in symbols
-            if s.get("type", "symbol") == "symbol"
-            and any(w in str(s.get("texture", "")).lower() for w in SETTLEMENT_WORDS)
-        ][:40],
+        "settlements": places[:MAX_SETTLEMENTS],
+        "settlements_total": len(places),
         "not_checked": (
-            "the title and colour: look at the map (settlements' water_px counts sea, "
-            "lakes and rivers)"
+            "the title and colour: look at the map"
+            if rivers
+            else "the title, colour, and where the rivers end: look at the map"
         ),
     }

@@ -43,7 +43,7 @@ features rather than shrinking everything.
 | Tributaries | about 1 per 30% of W along a long river, joining at 50-90 degrees |
 | Towns | about 6% of W apart; cities about 14% of W apart |
 | Places named on a regional map | 6-30, typically ~15; settled regions 30-50 |
-| Ornaments | 3-5 in all: frame, title, scale bar, at most one compass or windrose, 0-2 figures |
+| Ornaments | 3-5 in all: frame, title, scale bar, a legend on a regional map, at most one compass or windrose, 0-2 figures |
 
 ## Labels
 

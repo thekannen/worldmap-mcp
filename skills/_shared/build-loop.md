@@ -18,6 +18,10 @@ Each stopped well short of this loop's end. Work through every stage.
    need it drawing, so say so and stop rather than building half a map.
 2. Plan with [art direction](../worldmap-art-direction/SKILL.md) and write the
    plan in your reply before the first edit.
+   A closer map of part of an existing one starts with
+   [region](../worldmap-region/SKILL.md) instead: it takes the place of
+   stages 1-4. A map redrawn from a picture of it starts with
+   [landmass](../worldmap-landmass/SKILL.md), section 7.
 3. **Say which way you went.** If the brief leaves open something that changes
    what you build (the kind of map, its scale, the climate) and the user is
    there to answer, ask once, in one round of at most five questions. If the

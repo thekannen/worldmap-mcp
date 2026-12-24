@@ -68,10 +68,10 @@ add_region -> add_label, add_box, add_windrose -> set_map_style / apply_theme
 -> set_grid / set_frame -> export_map. Quick start: new_map(owl=true), sketch
 the land, rest_of_the_owl. delete_items and edit_symbols / edit_labels /
 edit_paths / edit_regions / clone_symbols / merge_symbols / move_windrose
-change what is there. No dedicated
-tool? list_panels, tool_options and set_tool_option set any panel control;
-tool_input drives any tool with mouse input. Look with screenshot; if it is
-black, use export_map. read_land and read_map_layers read the map as text.
+change what is there. Otherwise
+list_panels, tool_options and set_tool_option set any control;
+tool_input drives any tool by mouse. Look with screenshot (black? export_map).
+read_land and read_map_layers read the map as text.
 
 If ping or get_status has update_available, tell the user its message once a
 session."""
@@ -85,7 +85,7 @@ SKILLS_LINE = (
     "to, and each stage's skill before that stage: worldmap-labels before the\n"
     "first label, worldmap-finishing before colour, title and export. A map is\n"
     "finished only when check_map returns ok and it has a frame, title and\n"
-    "scale bar.\n\n"
+    "scale bar. Part of an existing map: worldmap-region first.\n\n"
 )
 INSTRUCTIONS = INSTRUCTIONS.replace("{skills}", SKILLS_LINE if SKILLS_ON else "")
 
@@ -189,6 +189,7 @@ DESTRUCTIVE_TOOLS = frozenset(
         "randomize_water",
         "label_presets",
         "layer_presets",
+        "mark_cells",
         "resize_map",
         "rest_of_the_owl",
         "save_map",
@@ -217,6 +218,8 @@ IDEMPOTENT_TOOLS = frozenset(
         "resample_symbols",
         "set_undo_limit",
         "set_palettes",
+        "symbol_rules",
+        "hex_crawl",
     }
 )
 # Everything else adds to the map or writes new files without replacing work:
@@ -248,6 +251,7 @@ ADDITIVE_TOOLS = frozenset(
         "paint_area",
         "place_image",
         "export_uvtt",
+        "export_player_map",
     }
 )
 
@@ -429,8 +433,10 @@ def get_status() -> dict:
     resume, never work around it), keep_captures and verbose. Only the user changes
     them, except verbose (set_verbose). `mods`: the optional Cartouche mods the
     tools can use (uvtt-export for export_uvtt, advanced-layers for path layers'
-    eyes and layer_presets, thin-rivers for 1 px rivers), each null when it is
-    off. `river_width`: carve_river's width range {min, max}, read live from the
+    eyes and layer_presets, thin-rivers for 1 px rivers, symbols for
+    symbol_rules, hex-crawl for hex_crawl, mark_cells and export_player_map),
+    each null when it is off. `player_export`: how the last export_player_map
+    went. `river_width`: carve_river's width range {min, max}, read live from the
     river tool: min is 2, or 1 when a mod such as Thin Rivers allows thinner
     rivers. update_available, when a
     newer release is out, says how to update."""
@@ -510,12 +516,25 @@ def place_symbol(
             )
         ),
     ] = None,
+    mod_rules: Annotated[
+        bool,
+        Field(
+            description=(
+                "Follow the user's rules in the Symbols mod, if it is on (see "
+                "symbol_rules); false places exactly what you ask for (default true)."
+            )
+        ),
+    ] = True,
 ) -> dict:
     """Place one symbol at map pixel (x, y). Scale 1 is the texture's own size
     (list_symbol_assets' `size`); layer 1 or more keeps a town visible among
-    trees. One undo step. For many, use place_symbols or scatter_symbols."""
-    return _probe(
+    trees. One undo step. For many, use place_symbols or scatter_symbols.
+    With the Symbols mod on, its rules may move the symbol to the middle of its
+    grid cell or take it back (placed: 0, taken_back: 1): off the land or on a
+    path."""
+    return _place(
         "place_symbol",
+        mod_rules,
         texture=texture,
         x=x,
         y=y,
@@ -563,12 +582,24 @@ def place_symbols(
             )
         ),
     ] = None,
+    mod_rules: Annotated[
+        bool,
+        Field(
+            description=(
+                "Follow the user's rules in the Symbols mod, if it is on (see "
+                "symbol_rules); false places exactly what you ask for (default true)."
+            )
+        ),
+    ] = True,
 ) -> dict:
     """Place up to 300 symbols as ONE undo step. All or nothing: one bad entry
     places none. Higher layers draw on top: put settlements on layer 1 or more
     so forests around them don't hide them. colors go to every colourable
     symbol in the batch (others refuse them). Prefer scatter_symbols for
-    forests and mountain ranges."""
+    forests and mountain ranges. With the Symbols mod on, its rules apply as
+    to the user's own brush (symbol_rules): `placed` counts what stayed,
+    `taken_back` those in water, on a path, or second in a grid cell, and
+    `moved` those snapped to their cell."""
     if len(symbols) > MAX_BATCH:
         raise ValidationError(f"at most {MAX_BATCH} symbols per call; split them up")
     textures: list[str] = []
@@ -592,7 +623,50 @@ def place_symbols(
                 item.get("layer"),
             ]
         )
-    return _probe("place_symbols", textures=textures, symbols=rows, **_given(colors=colors))
+    return _place(
+        "place_symbols", mod_rules, textures=textures, symbols=rows, **_given(colors=colors)
+    )
+
+
+# The Symbols mod colours symbols on the sea from a picture it draws of the
+# water; after asking for one, the frames it needs.
+SEA_PICTURE_SECONDS = 0.3
+
+
+def _place(cmd: str, mod_rules: bool, **params: Any) -> dict:
+    """place_symbol(s), by the Symbols mod's rules unless told not to."""
+    if not isinstance(mod_rules, bool):
+        raise ValidationError("mod_rules must be true or false")
+    if not mod_rules:
+        return _probe(cmd, **params)
+    out = _probe(cmd, mod_rules=True, **params)
+    if out.get("needs_water"):
+        time.sleep(SEA_PICTURE_SECONDS)
+        out = _probe(cmd, mod_rules=True, water_ready=True, **params)
+    if out.get("sea_tint") is False:
+        out["note"] = (
+            "symbols on the sea kept the land's tint: the Symbols mod had no picture of "
+            "the water, which it draws only while Wonderdraft's window shows"
+        )
+    return out
+
+
+def _place_scattered(symbols: list[dict[str, Any]], mod_rules: bool, out: dict[str, Any]) -> None:
+    """Place a scatter's symbols and put the count, and what the Symbols mod
+    did, into its reply."""
+    done = place_symbols(symbols, mod_rules=mod_rules)
+    out["placed"] = done["placed"]
+    for key in ("taken_back", "moved"):
+        if done.get(key):
+            out[key] = done[key]
+    if done.get("taken_back"):
+        out["symbol_rules"] = done["symbol_rules"]
+    if done.get("note"):
+        _add_note(out, done["note"])
+
+
+def _add_note(out: dict[str, Any], text: str) -> None:
+    out["note"] = f"{out['note']}; {text}" if out.get("note") else text
 
 
 def _inside(x: float, y: float, polygon: list[list[float]]) -> bool:
@@ -828,6 +902,15 @@ def scatter_symbols(
             )
         ),
     ] = None,
+    mod_rules: Annotated[
+        bool,
+        Field(
+            description=(
+                "Follow the user's rules in the Symbols mod, if it is on (see "
+                "symbol_rules); false places exactly what you ask for (default true)."
+            )
+        ),
+    ] = True,
 ) -> dict:
     """Scatter symbols inside a polygon area, as ONE undo step: forests, hills,
     mountain ranges, villages. Give `textures` or `set`; textures are mixed.
@@ -896,7 +979,9 @@ def scatter_symbols(
         )
         spacing = round(0.5 * drawn, 1)
     if spine is not None and forest:
-        out = _scatter_woods(spine, width, textures, count, spacing, scale, seed, known, limits)
+        out = _scatter_woods(
+            spine, width, textures, count, spacing, scale, seed, known, limits, mod_rules
+        )
         if notes:
             out["note"] = "; ".join(notes + ([out["note"]] if "note" in out else []))
         return out
@@ -917,6 +1002,7 @@ def scatter_symbols(
             limits,
             taper,
             land,
+            mod_rules,
         )
         if coast_inset is not None:
             out["spine"] = spine
@@ -974,14 +1060,14 @@ def scatter_symbols(
         )
     out: dict[str, Any] = {"requested": count, "placed": 0}
     if symbols:
-        out["placed"] = place_symbols(symbols)["placed"]
+        _place_scattered(symbols, mod_rules, out)
     if len(points) < count:
         why = f"only {len(points)} fit at spacing {spacing:g}"
         if nearby:
             why += f", keeping clear of {nearby} symbols already there"
         notes.append(why + "; lower spacing or widen the area")
     if notes:
-        out["note"] = "; ".join(notes)
+        _add_note(out, "; ".join(notes))
     if drawn:
         out["drawn_width"] = round(drawn, 1)
     if patches is not None:
@@ -1051,6 +1137,7 @@ def _scatter_woods(
     seed: int | None,
     known: dict[str, dict],
     limits: tuple[float, float],
+    mod_rules: bool = True,
 ) -> dict:
     """Foothill woods along a range: trees WOODS_NEAR-WOODS_FAR x width off
     the spine, in stretches, on land and clear of the symbols there (the
@@ -1091,12 +1178,12 @@ def _scatter_woods(
         )
     out: dict[str, Any] = {"requested": count, "placed": 0, "woods": "foothills"}
     if symbols:
-        out["placed"] = place_symbols(symbols)["placed"]
+        _place_scattered(symbols, mod_rules, out)
     if len(points) < count:
         why = f"only {len(points)} fit beside the range"
         if nearby:
             why += f", keeping clear of {nearby} symbols already there"
-        out["note"] = why + "; lower spacing or count"
+        _add_note(out, why + "; lower spacing or count")
     return out
 
 
@@ -1113,6 +1200,7 @@ def _scatter_range(
     limits: tuple[float, float],
     taper: bool = True,
     land: landread.LandMask | None = None,
+    mod_rules: bool = True,
 ) -> dict:
     if len(spine) < 2:
         raise ValidationError("spine needs at least 2 points")
@@ -1163,12 +1251,12 @@ def _scatter_range(
     bands = {name: sum(1 for *_, b in points if b == name) for name in ranges.BAND_SCALE}
     out: dict[str, Any] = {"requested": count, "placed": 0, "bands": bands}
     if symbols:
-        out["placed"] = place_symbols(symbols)["placed"]
+        _place_scattered(symbols, mod_rules, out)
     if len(points) < count:
         why = f"only {len(points)} fit"
         if nearby:
             why += f", keeping clear of {nearby} symbols already there"
-        out["note"] = why + "; widen the range or lower spacing"
+        _add_note(out, why + "; widen the range or lower spacing")
     return out
 
 
@@ -1283,15 +1371,25 @@ def _frame(points: list[list[float]], pad: float = 0) -> None:
     time.sleep(captures.SETTLE_SECONDS)
 
 
+def _status_while_busy() -> dict:
+    """The status while waiting for long work. Wonderdraft does that work on
+    the thread the bridge answers on, so on a big map (seconds at 8000 px) a
+    poll can go unanswered: that is busy, not broken."""
+    try:
+        return _probe("status")
+    except BridgeProtocolError:
+        return {"map_open": False, "busy": "not answering"}
+
+
 def _wait_idle(what: str, seconds: float = 120) -> None:
     """Wait while Wonderdraft is busy (saving, exporting, generating, a queued
     edit), so a call right after another doesn't fail with "Wonderdraft is
     saving"; raise if it stays busy."""
     deadline = time.monotonic() + seconds
-    busy = _probe("status")["busy"]
+    busy = _status_while_busy()["busy"]
     while busy and time.monotonic() < deadline:
         time.sleep(GENERATE_POLL_SECONDS)
-        busy = _probe("status")["busy"]
+        busy = _status_while_busy()["busy"]
     if busy:
         raise BridgeCommandError(
             f"Wonderdraft is still {busy} after {seconds:.0f}s; can't {what} yet"
@@ -1836,6 +1934,30 @@ def set_sea_level(
     }
 
 
+def _file_stamp(path: str) -> tuple[int, int, int] | None:
+    """What tells one writing of a file from the next; None with no file."""
+    try:
+        found = Path(path).stat()
+    except (OSError, ValueError):
+        return None
+    return found.st_mtime_ns, found.st_size, found.st_ino
+
+
+def _written_file(path: str, before: tuple[int, int, int] | None) -> Path:
+    """The file an export wrote. Wonderdraft can finish without writing one, and
+    a file that was there already must not pass for it: in place of a player
+    map it may show every hidden cell."""
+    now = _file_stamp(path)
+    if now is None or not Path(path).is_file():
+        raise BridgeCommandError(f"Wonderdraft did not write {path}; its window may show why")
+    if now == before:
+        raise BridgeCommandError(
+            f"Wonderdraft did not write {path}: the file there is the one from before this "
+            "export, so do not use or share it as the result"
+        )
+    return Path(path)
+
+
 @tool()
 def export_map(
     path: Annotated[
@@ -1866,6 +1988,7 @@ def export_map(
     overwrite=true; ask the user first. Waits for a save in progress first.
     Returns the path and size."""
     _wait_idle("export the map")
+    before = _file_stamp(path)
     out = _probe(
         "export_map",
         path=path,
@@ -1876,11 +1999,9 @@ def export_map(
         **_given(kind=kind),
     )
     deadline = time.monotonic() + GENERATE_TIMEOUT_SECONDS * 5
-    while time.monotonic() < deadline and _probe("status")["busy"]:
+    while time.monotonic() < deadline and _status_while_busy()["busy"]:
         time.sleep(GENERATE_POLL_SECONDS)
-    written = Path(out["path"])
-    if not written.is_file():
-        raise BridgeCommandError(f"Wonderdraft did not write {out['path']}")
+    written = _written_file(out["path"], before)
     return {"path": out["path"], "format": out["format"], "bytes": written.stat().st_size}
 
 
@@ -1924,20 +2045,18 @@ def export_uvtt(
     (get_status mods shows it). A square grid lines up cell for cell; a hex grid
     exports as square cells one hex across. Large maps take a while. Won't
     replace an existing file unless overwrite=true. Returns the path, image size
-    and grid cells."""
+    and grid cells. For a map that hides what the players have not explored,
+    export_player_map."""
     _wait_idle("export the map")
+    before = _file_stamp(path)
     out = _probe(
         "export_uvtt", path=path, ppi=ppi, grid_lines=grid_lines, cell=cell, overwrite=overwrite
     )
     pixels = out["size"][0] * out["size"][1]
     deadline = time.monotonic() + 90 + pixels / 1_000_000
-    while time.monotonic() < deadline and _probe("status")["busy"]:
+    while time.monotonic() < deadline and _status_while_busy()["busy"]:
         time.sleep(GENERATE_POLL_SECONDS)
-    written = Path(out["path"])
-    if not written.is_file():
-        raise BridgeCommandError(
-            f"the UVTT Export mod did not write {out['path']}; Wonderdraft may show why"
-        )
+    written = _written_file(out["path"], before)
     result = dict(out)
     result.pop("exporting", None)
     result["bytes"] = written.stat().st_size
@@ -1983,6 +2102,256 @@ def layer_presets(
     return _probe("edit_layer_presets", **params)
 
 
+@tool()
+def symbol_rules(
+    land_trees: Annotated[
+        bool | None, Field(description="Trees and mountains must stand on land.")
+    ] = None,
+    land_symbols: Annotated[
+        bool | None, Field(description="Other symbols must stand on land.")
+    ] = None,
+    land_inland: Annotated[
+        bool | None, Field(description="Rivers and lakes count as water too.")
+    ] = None,
+    path_trees: Annotated[
+        bool | None, Field(description="Trees and mountains keep off paths.")
+    ] = None,
+    path_symbols: Annotated[bool | None, Field(description="Other symbols keep off paths.")] = None,
+    path_margin: Annotated[
+        int | None,
+        Field(description="Space beside paths in map pixels, 0 to 200 in steps of 5."),
+    ] = None,
+    grid_snap: Annotated[
+        bool | None,
+        Field(description="Symbols go to the middle of their grid cell, one to a cell per stroke."),
+    ] = None,
+    grid_preview: Annotated[
+        bool | None, Field(description="The brush's preview snaps too.")
+    ] = None,
+    sea_color: Annotated[
+        bool | None,
+        Field(description="Symbols that take the ground's colour take the sea's on the sea."),
+    ] = None,
+    invert_list: Annotated[
+        bool | None,
+        Field(description="Show the pictures in the symbol list inverted (the map is unchanged)."),
+    ] = None,
+) -> dict:
+    """The Symbols mod's rules for where symbols may stand; with nothing given,
+    just read them. They apply to the user's own brush and, unless
+    mod_rules=false, to place_symbol, place_symbols and scatter_symbols.
+    These are the user's settings and stay for every map: change them only
+    when asked, and say what they were (`previous`). Needs that mod on in
+    Cartouche (get_status mods shows it). No undo step; symbols already on the
+    map are left alone."""
+    given = _given(
+        land_trees=land_trees,
+        land_symbols=land_symbols,
+        land_inland=land_inland,
+        path_trees=path_trees,
+        path_symbols=path_symbols,
+        path_margin=path_margin,
+        grid_snap=grid_snap,
+        grid_preview=grid_preview,
+        sea_color=sea_color,
+        invert_list=invert_list,
+    )
+    return _probe("set_symbol_rules", **given) if given else _probe("symbol_rules")
+
+
+@tool()
+def hex_crawl(
+    show: Annotated[bool | None, Field(description="Number the grid's cells on the map.")] = None,
+    style: Annotated[
+        str | None,
+        Field(description='How: "0101" (column, row), "01.01", "A1" or "1, 2, 3" (row by row).'),
+    ] = None,
+    corner: Annotated[
+        str | None,
+        Field(description="Where counting starts: top left, top right, bottom left, bottom right."),
+    ] = None,
+    first_column: Annotated[
+        int | None,
+        Field(description='First column, 0 to 9999 (the first number for "1, 2, 3").'),
+    ] = None,
+    first_row: Annotated[int | None, Field(description="First row, 0 to 9999.")] = None,
+    place: Annotated[
+        str | None, Field(description="Where in the cell: top, middle or bottom.")
+    ] = None,
+    size: Annotated[
+        int | None, Field(description="Height of the numbers, 10 to 40 percent of a cell.")
+    ] = None,
+    color: Annotated[str | None, Field(description='The numbers\' colour, "#rrggbb".')] = None,
+    outline: Annotated[bool | None, Field(description="Outline the numbers.")] = None,
+    track: Annotated[
+        bool | None,
+        Field(description="Track which cells the players have explored, for player maps."),
+    ] = None,
+    fog_color: Annotated[
+        str | None,
+        Field(description='What covers unexplored cells in a player map, "#rrggbb".'),
+    ] = None,
+    list: Annotated[
+        str | None,
+        Field(description="Also list the numbers of the explored or the hidden cells."),
+    ] = None,
+) -> dict:
+    """The Hex Crawl mod: numbers on the hexes or squares of the map's grid, and
+    which cells the players have explored; with nothing given, just read them.
+    Needs a grid (set_grid) and that mod on in Cartouche (get_status mods shows
+    it). The settings belong to the map: they are kept in a file beside it,
+    written when the map is saved. No undo steps: `previous` has what they were.
+    Returns the numbering, the grid, how many cells are explored, and the mod's
+    own notes. Mark cells with mark_cells; export_player_map hides the rest."""
+    if list is not None and list not in ("explored", "hidden"):
+        raise ValidationError("list must be explored or hidden")
+    given = _given(
+        show=show,
+        style=style,
+        corner=corner,
+        first_column=first_column,
+        first_row=first_row,
+        place=place,
+        size=size,
+        color=color,
+        outline=outline,
+        track=track,
+        fog_color=fog_color,
+    )
+    if not given:
+        return _probe("hex_crawl", **_given(list=list))
+    before = _probe("hex_crawl")
+    out = _probe("set_hex_crawl", **given)
+    if list is not None:
+        out = _probe("hex_crawl", list=list)
+    out["previous"] = {
+        **before["numbers"],
+        "track": before["player_map"]["tracking"],
+        "fog_color": before["player_map"]["fog_color"],
+    }
+    return out
+
+
+@tool()
+def mark_cells(
+    reveal: Annotated[
+        bool, Field(description="True marks cells explored, false hides them again.")
+    ] = True,
+    numbers: Annotated[
+        list[str] | None,
+        Field(description='Cell numbers as on the map, e.g. ["0304", "0305"], up to 2000.'),
+    ] = None,
+    points: Annotated[
+        list[list[float]] | None,
+        Field(description="[[x, y], ...] in map pixels: the cells they are in."),
+    ] = None,
+    rect: Annotated[
+        list[float] | None,
+        Field(description="[x, y, w, h] in map pixels: cells with their middle in it."),
+    ] = None,
+    polygon: Annotated[
+        list[list[float]] | None,
+        Field(description="[[x, y], ...] outline: cells with their middle in it."),
+    ] = None,
+    all: Annotated[bool, Field(description="Every cell of the map.")] = False,
+) -> dict:
+    """Mark grid cells as explored by the players, or hide them again (Hex Crawl
+    mod). Say which in one way: numbers, points, rect, polygon or all. Needs
+    tracking on (hex_crawl(track=true)) and a grid. There is NO undo step: before
+    all=true or hiding many, list the explored cells with
+    hex_crawl(list="explored"), so they can be put back. Only player maps
+    show the difference; the map itself is unchanged. If the grid changed since
+    cells were marked, marking starts anew. Returns explored and total cells."""
+    if (
+        sum([numbers is not None, points is not None, rect is not None, polygon is not None, all])
+        != 1
+    ):
+        raise ValidationError(
+            "say which cells in one way: numbers, points, rect, polygon or all=true"
+        )
+    if points is not None:
+        points = _round_points(points)
+    if polygon is not None:
+        polygon = _round_points(polygon)
+    params = _given(numbers=numbers, points=points, rect=rect, polygon=polygon)
+    if all:
+        params["all"] = True
+    return _probe("mark_cells", reveal=reveal, **params)
+
+
+@tool()
+def export_player_map(
+    path: Annotated[
+        str,
+        Field(description="Full local path ending .png, .jpg/.jpeg or .webp, or .dd2vtt for uvtt."),
+    ],
+    kind: Annotated[
+        str,
+        Field(
+            description=(
+                "normal, upscale (2x) or uvtt (a Universal VTT file; needs the UVTT "
+                "Export mod too) (default normal)."
+            )
+        ),
+    ] = "normal",
+    quality: Annotated[
+        int, Field(description="Whole number 1 to 100, for jpeg and webp (default 90).")
+    ] = 90,
+    ppi: Annotated[
+        int, Field(description="uvtt: pixels per grid cell, 50 to 400 (default 100).")
+    ] = 100,
+    grid_lines: Annotated[
+        bool, Field(description="uvtt: keep the grid lines in the image (default false).")
+    ] = False,
+    overwrite: Annotated[
+        bool, Field(description="Replace an existing file (default false); ask the user first.")
+    ] = False,
+) -> dict:
+    """Export the map for the players: every cell not marked explored is covered
+    with the fog colour (Hex Crawl mod). Mark cells with mark_cells first.
+    Wonderdraft's window must stay in view until it is done: if it was hidden,
+    this fails and the file must NOT be shared, as hidden cells may show in it.
+    Look at the picture before saying it is safe to share. The map itself is
+    unchanged. For the whole map, export_map or export_uvtt."""
+    if kind not in ("normal", "upscale", "uvtt"):
+        raise ValidationError("kind must be normal, upscale or uvtt")
+    params: dict[str, Any] = {"path": path, "kind": kind, "overwrite": overwrite}
+    if kind == "uvtt":
+        params.update(ppi=ppi, grid_lines=grid_lines)
+    else:
+        suffix = Path(path).suffix.lower()
+        formats = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}
+        if suffix not in formats:
+            raise ValidationError("path must end .png, .jpg, .jpeg or .webp")
+        params.update(format=formats[suffix], quality=quality)
+    _wait_idle("export the player map")
+    before = _file_stamp(path)
+    out = _probe("export_player_map", **params)
+    deadline = time.monotonic() + GENERATE_TIMEOUT_SECONDS * 5
+    status = _status_while_busy()
+    while time.monotonic() < deadline and status["busy"]:
+        time.sleep(GENERATE_POLL_SECONDS)
+        status = _status_while_busy()
+    outcome = status.get("player_export") or {}
+    if outcome.get("window_hidden"):
+        raise BridgeCommandError(
+            f"Wonderdraft's window was hidden during the export, so {out['path']} may show "
+            "hidden cells: do not share it. Export again with the window in view"
+        )
+    if outcome.get("state") != "done":
+        raise BridgeCommandError(
+            f"the player map was not exported: {outcome.get('error') or 'it did not finish'}"
+        )
+    written = _written_file(out["path"], before)
+    return {
+        "path": out["path"],
+        "kind": kind,
+        "explored": out["explored"],
+        "cells": out["cells"],
+        "bytes": written.stat().st_size,
+    }
+
+
 def _all_symbols() -> list[dict]:
     """Every symbol on the map, paging through list_symbols."""
     out: list[dict] = []
@@ -2016,6 +2385,9 @@ def read_land(
 
 
 MAP_LAYERS_MAX_CELLS = 480  # the bridge's LAYERS_MAX
+# check_map's read of the rivers: 8 px cells on a 1920 px map, and a reply that
+# stays under the client's 1 MiB line even if every cell's colour differs.
+CHECK_RIVER_CELLS = 240
 
 
 @tool()
@@ -2078,13 +2450,16 @@ def check_map() -> dict:
     islands, too little land, land symbols in the sea, oversized trees or
     mountains, a flat label size ladder, colliding labels, sea names on land,
     a dark sea, a heavy vignette, no frame, no scale bar, things under the
-    frame, more than one compass. Also lists
-    each settlement's distance to the sea or a lake. `ok` is true only with no
-    findings; each finding says what to fix and which skill covers it: read
-    that skill before fixing. Run it after the terrain and before calling a map
-    finished, and quote what it returned. It cannot see the title, towns on
-    rivers or ground colour: look at the map for those. Read-only: it reads
-    the land mask in place and renders the map once to a temporary file."""
+    frame, more than one compass, rivers that end short of any water,
+    settlement names across a river, settlements mostly away from water. Also
+    lists each settlement's distance to the nearest sea, lake or river
+    (`water_px`) and to the next settlement (`nearest_px`), the driest first
+    when there are over 40. `ok` is true only with no findings; each finding
+    says what to fix and which skill covers it: read that skill before fixing.
+    Run it after the terrain and before calling a map finished, and quote what
+    it returned. It cannot see the title or ground colour: look at the map for
+    those. Read-only: it reads the land mask in place and renders the map once
+    to a temporary file."""
     mask = _land_mask()
     symbols = _all_symbols()
     labels = _all_labels()
@@ -2097,18 +2472,27 @@ def check_map() -> dict:
         sea = landread.sea_brightness(render.read_bytes(), mask)
     finally:
         render.unlink(missing_ok=True)
+    overlays = _probe("get_overlays")
+    style = set_map_style().get("style", {})
+    # Last: the slowest read, and the rest of the check stands without it.
+    try:
+        layers = _probe("map_layers", cells=CHECK_RIVER_CELLS)
+        rivers = maplayers.decode_land(layers["land"], int(layers["grid"]["w"]))
+    except (BridgeCommandError, BridgeUnavailableError, BridgeProtocolError):
+        rivers = None
     return mapcheck.check(
         land,
         lambda x, y: mask.is_land(int(x), int(y)),
         symbols,
         labels,
         layout.check(labels, symbols, size["w"], size["h"]),
-        _probe("get_overlays"),
+        overlays,
         size["w"],
         size["h"],
         sea_brightness=sea,
-        style=set_map_style().get("style", {}),
+        style=style,
         is_fresh=lambda x, y: mask.is_fresh(int(x), int(y)),
+        rivers=rivers,
     )
 
 
@@ -3535,26 +3919,29 @@ def create_detail_map(
     enlarged, with or without its symbols, trees, mountains, paths and labels.
     Windroses, boxes, the frame and the scale bar are always left out. It
     replaces the open map, so it is refused while there are unsaved changes:
-    save first. Returns once the detail map is open."""
-    out = _probe(
-        "detail_map",
-        rect=rect,
-        zoom=zoom,
-        symbols=symbols,
-        trees=trees,
-        mountains=mountains,
-        paths=paths,
-        labels=labels,
-    )
+    save first. This is how to start a regional map of part of a country or
+    world map: its coast and rivers carry over instead of being redrawn from a
+    picture. It only enlarges what is there; the worldmap-region skill says
+    what to add. Returns once the detail map is open."""
+    try:
+        out = _probe(
+            "detail_map",
+            rect=rect,
+            zoom=zoom,
+            symbols=symbols,
+            trees=trees,
+            mountains=mountains,
+            paths=paths,
+            labels=labels,
+        )
+    except BridgeProtocolError:
+        out = {"rect": [round(v) for v in rect], "zoom": zoom}
     used = float(out["zoom"])
     expected = (round(out["rect"][2] * used), round(out["rect"][3] * used))
     deadline = time.monotonic() + GENERATE_TIMEOUT_SECONDS * 3
     status: dict = {}
     while time.monotonic() < deadline:
-        try:
-            status = _probe("status")
-        except BridgeProtocolError:
-            continue
+        status = _status_while_busy()
         # The editor keeps its history object here, so wait for the new size.
         if (
             status["map_open"]
@@ -4234,7 +4621,7 @@ def open_map(
     deadline = time.monotonic() + GENERATE_TIMEOUT_SECONDS
     status: dict = {}
     while time.monotonic() < deadline:
-        status = _probe("status")
+        status = _status_while_busy()
         if status["map_open"] and not status["busy"]:
             return out
         time.sleep(GENERATE_POLL_SECONDS)

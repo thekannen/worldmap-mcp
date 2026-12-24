@@ -1,6 +1,6 @@
 extends Node
 
-const BRIDGE_VERSION = "0.4.1"
+const BRIDGE_VERSION = "0.5.0"
 const PROTOCOL_VERSION = 2
 const HOST = "127.0.0.1"
 const DEFAULT_PORT = 8797
@@ -129,6 +129,8 @@ func _needs_drawing(cmd, req):
 		return "the river tool"
 	if cmd == "detail_map":
 		return "Create Detail Map"
+	if cmd == "export_player_map":
+		return "a player map's cover"
 	var run = _dget(req, "run", false)
 	if cmd == "rest_of_the_owl" and typeof(run) == TYPE_BOOL and run:
 		return "Rest of the Owl"
@@ -166,6 +168,8 @@ func _process(_delta):
 		_refresh_panel()
 	_pump_input()
 	_restore_export_settings()
+	_step_player_export()
+	_restore_player_pending()
 	_watch_save()
 	if _owl_settle > 0:
 		_owl_settle -= 1
@@ -369,7 +373,7 @@ func _dispatch(req):
 		return _editor_cmd(cmd, req)
 	return _err("unknown cmd: %s" % cmd)
 
-const EDITOR_CMDS = ["status", "list_symbol_assets", "place_symbol", "list_symbols", "undo", "redo", "save_map", "open_map", "capture", "view", "add_label", "list_labels", "history", "fill_land", "draw_path", "list_paths", "list_path_styles", "place_symbols", "generate_land", "carve_river", "brush_stroke", "input_status", "export_map", "tool_input", "list_styles", "add_territory", "list_territories", "set_grid", "set_frame", "delete_items", "set_water", "add_windrose", "add_box", "list_panels", "tool_options", "set_tool_option", "edit_symbols", "get_overlays", "apply_theme", "new_map", "resize_map", "set_layers", "select_tool", "edit_labels", "set_scale_bar", "set_trace_image", "edit_paths", "set_map_style", "rest_of_the_owl", "edit_regions", "lasso_land", "symbol_layers", "detail_map", "invert_land", "randomize_water", "fill_color", "symbol_group", "app_lists", "land_grid", "move_windrose", "map_layers", "import_land", "tint_water", "set_sea_level", "coast_polygons", "resample_symbols", "generate_names", "label_presets", "undo_limit", "map_json", "place_image", "export_uvtt", "layer_presets", "edit_layer_presets", "palettes", "set_palettes"]
+const EDITOR_CMDS = ["status", "list_symbol_assets", "place_symbol", "list_symbols", "undo", "redo", "save_map", "open_map", "capture", "view", "add_label", "list_labels", "history", "fill_land", "draw_path", "list_paths", "list_path_styles", "place_symbols", "generate_land", "carve_river", "brush_stroke", "input_status", "export_map", "tool_input", "list_styles", "add_territory", "list_territories", "set_grid", "set_frame", "delete_items", "set_water", "add_windrose", "add_box", "list_panels", "tool_options", "set_tool_option", "edit_symbols", "get_overlays", "apply_theme", "new_map", "resize_map", "set_layers", "select_tool", "edit_labels", "set_scale_bar", "set_trace_image", "edit_paths", "set_map_style", "rest_of_the_owl", "edit_regions", "lasso_land", "symbol_layers", "detail_map", "invert_land", "randomize_water", "fill_color", "symbol_group", "app_lists", "land_grid", "move_windrose", "map_layers", "import_land", "tint_water", "set_sea_level", "coast_polygons", "resample_symbols", "generate_names", "label_presets", "undo_limit", "map_json", "place_image", "export_uvtt", "layer_presets", "edit_layer_presets", "palettes", "set_palettes", "symbol_rules", "set_symbol_rules", "hex_crawl", "set_hex_crawl", "mark_cells", "export_player_map"]
 const GLOBAL_PATH = "/root/global"
 const COMMON_PATH = "/root/common"
 const CANVAS_PATH = "/root/Editor/VBoxContainer/HBoxContainer/Map_Container/Viewport/Canvas"
@@ -563,6 +567,18 @@ func _editor_cmd(cmd, req):
 		return _cmd_layer_presets()
 	if cmd == "edit_layer_presets":
 		return _cmd_edit_layer_presets(g, req)
+	if cmd == "symbol_rules":
+		return _cmd_symbol_rules()
+	if cmd == "set_symbol_rules":
+		return _cmd_set_symbol_rules(req)
+	if cmd == "hex_crawl":
+		return _cmd_hex_crawl(g, canvas, req)
+	if cmd == "set_hex_crawl":
+		return _cmd_set_hex_crawl(g, canvas, req)
+	if cmd == "mark_cells":
+		return _cmd_mark_cells(g, canvas, req)
+	if cmd == "export_player_map":
+		return _cmd_export_player_map(g, canvas, req)
 	if cmd == "palettes":
 		return _cmd_palettes()
 	if cmd == "set_palettes":
@@ -648,6 +664,8 @@ func _busy(g):
 			_merge_done()
 		else:
 			return "merging"
+	if not _player_export.empty():
+		return "exporting"
 	# Until the user's export settings are back, the export isn't over.
 	if not _export_restore.empty():
 		return "exporting"
@@ -711,6 +729,8 @@ func _cmd_status(g, canvas):
 		"river_width": _river_width(canvas),
 
 		"mods": _mods_view(),
+		# How the last export_player_map went, null before the first.
+		"player_export": _player_result,
 	})
 
 # {min, max} of the river tool's width, or null without one. carve_river
@@ -960,7 +980,7 @@ func _symbol_record(g, canvas, assets, req, brush_colors, boxes):
 	}
 	return [true, record, asset, shape[2]]
 
-func _place_symbols(g, canvas, requests):
+func _place_symbols(g, canvas, requests, req = {}):
 	if not canvas.has_node("Sprite_Tools/Paint_Sprite") or not has_node(COMMON_PATH):
 		return [false, "Wonderdraft changed: no symbol brush at %s/Sprite_Tools/Paint_Sprite" % CANVAS_PATH]
 	var brush = canvas.get_node("Sprite_Tools/Paint_Sprite")
@@ -999,6 +1019,11 @@ func _place_symbols(g, canvas, requests):
 		if built[3] == "sample_color" and brush.has_method("sample"):
 			built[1]["sample"] = brush.sample(built[1]["position"])
 		records.append(built)
+	var rules = _symbols_ready(canvas, brush, records, req)
+	if rules["error"] != "":
+		return [false, rules["error"]]
+	if rules["wait"]:
+		return [true, [], {"needs_water": true}]
 	var nodes = []
 	for built in records:
 		var node = brush.load_sprite(built[1])
@@ -1009,9 +1034,17 @@ func _place_symbols(g, canvas, requests):
 			node.visible = false
 		nodes.append(node)
 	var serialized = []
+	var expected = records.size()
+	var verdict = null
+	if rules["lock"] != null and nodes.size() == expected:
+		verdict = _judge_symbols(canvas, brush, nodes, rules)
+		nodes = verdict["kept"]
+		expected = nodes.size()
+		if expected == 0:
+			return [true, [], verdict]
 	if nodes.size() > 0:
 		serialized = common.serialize_sprites(nodes)
-	if nodes.size() != records.size() or typeof(serialized) != TYPE_ARRAY or serialized.size() != nodes.size():
+	if nodes.size() != expected or typeof(serialized) != TYPE_ARRAY or serialized.size() != nodes.size():
 
 		var undoable = false
 		if nodes.size() > 0:
@@ -1020,20 +1053,37 @@ func _place_symbols(g, canvas, requests):
 				undoable = true
 			_mark_modified(g)
 		var what = "they are one undo step" if undoable else "they are not undoable"
-		return [false, "Wonderdraft changed: load_sprite or serialize_sprites failed after %d of %d symbols; those %d were placed and %s" % [nodes.size(), records.size(), nodes.size(), what]]
+		return [false, "Wonderdraft changed: load_sprite or serialize_sprites failed after %d of %d symbols; those %d were placed and %s" % [nodes.size(), expected, nodes.size(), what]]
 	history.record_sprites(brush, serialized, false)
 	_mark_modified(g)
-	return [true, records]
+	return [true, records, verdict]
+
+# What the Symbols mod did, added to a reply.
+func _with_verdict(out, verdict):
+	if verdict != null:
+		out["taken_back"] = verdict["taken_back"]
+		out["moved"] = verdict["moved"]
+		out["symbol_rules"] = verdict["rules"]
+		if verdict["sea_tint"] == false:
+			out["sea_tint"] = false
+	return _ok(out)
 
 func _cmd_place_symbol(g, canvas, req):
-	var done = _place_symbols(g, canvas, [req])
+	var done = _place_symbols(g, canvas, [req], req)
 	if not done[0]:
 		return _err(done[1])
+	if done[2] != null and done[2].has("needs_water"):
+		return _ok({"needs_water": true})
+	if done[1].empty():
+		return _with_verdict({"placed": 0}, done[2])
 	var record = done[1][0][1]
 	var asset = done[1][0][2]
-	return _ok({"texture": record["texture"], "type": asset["type"],
-		"position": {"x": record["position"].x, "y": record["position"].y},
-		"radius": record["radius"], "layer": record["z_index"]})
+	var at = record["position"]
+	if done[2] != null:
+		at = done[2]["kept"][0].position
+	return _with_verdict({"texture": record["texture"], "type": asset["type"],
+		"position": {"x": at.x, "y": at.y},
+		"radius": record["radius"], "layer": record["z_index"]}, done[2])
 
 # Compact batch: `textures` once, then per symbol [texture index, x, y,
 # rotation, scale, mirror, layer], so MAX_BATCH symbols fit in one 16 KiB
@@ -1065,10 +1115,14 @@ func _cmd_place_symbols(g, canvas, req):
 			if req.has(shared) and _dget(req, shared, null) != null:
 				entry[shared] = _dget(req, shared, null)
 		requests.append(entry)
-	var done = _place_symbols(g, canvas, requests)
+	var done = _place_symbols(g, canvas, requests, req)
 	if not done[0]:
 		return _err(done[1])
-	return _ok({"placed": done[1].size()})
+	if done[2] == null:
+		return _ok({"placed": done[1].size()})
+	if done[2].has("needs_water"):
+		return _ok({"needs_water": true})
+	return _with_verdict({"placed": done[2]["kept"].size()}, done[2])
 
 # The symbol's drawn Sprite child, or null.
 func _sprite_child(node):
@@ -2136,6 +2190,8 @@ const RIVER_OPTIONS = {"width": "Size_Spin_Slider/SpinBox", "roughness": "Roughn
 	"meander": "Meander_Distance_Spin_Slider/SpinBox", "fade_in": "Fade_In_CheckButton"}
 const RIVER_MIN_SQUARE = 16.0
 
+const MOUSE_SLACK = 2.0
+
 const EDGE_SCROLL_WIDTH = 64
 
 # The part of the map view queued input may use: all of it, or with edge
@@ -2330,8 +2386,10 @@ func _input_check():
 		var now = canvas.get_viewport().canvas_transform
 		return "the view moved (origin %s scale %s to origin %s scale %s)" % [Vector2(round(was.origin.x), round(was.origin.y)), stepify(was.get_scale().x, 0.001), Vector2(round(now.origin.x), round(now.origin.y)), stepify(now.get_scale().x, 0.001)]
 	var last = after["last_screen"]
-	if last != null and get_viewport().get_mouse_position().distance_to(last) > 1.0:
-		return "the mouse moved over Wonderdraft"
+	if last != null:
+		var mouse = get_viewport().get_mouse_position()
+		if mouse.distance_to(last) > MOUSE_SLACK:
+			return "the mouse moved over Wonderdraft (from %s to %s in its window)" % [last.round(), mouse.round()]
 	return ""
 
 func _dialog_open():
@@ -5072,7 +5130,7 @@ const EXPORT_KINDS = ["normal", "upscale", "multiplane", "heightmap"]
 const EXPORT_FORMATS = {"png": [0, [".png"]], "jpeg": [1, [".jpg", ".jpeg"]], "webp": [2, [".webp"]]}
 const EXPORT_SETTINGS = ["image_type", "image_format", "image_quality", "open_folder", "export_trace"]
 
-func _cmd_export_map(g, req):
+func _cmd_export_map(g, req, check_only = false, player = false):
 	if not has_node(EXPORT_DIALOG_PATH):
 		return _err("Wonderdraft changed: no export dialog at %s" % EXPORT_DIALOG_PATH)
 	var dialog = get_node(EXPORT_DIALOG_PATH)
@@ -5119,6 +5177,12 @@ func _cmd_export_map(g, req):
 		return _err(quality[1])
 	if quality[1] != floor(quality[1]) or quality[1] < 1 or quality[1] > 100:
 		return _err("quality must be a whole number from 1 to 100")
+	if check_only:
+		return _ok({})
+	if not player:
+		var held = _hold_player_pending()
+		if held != "":
+			return _err(held)
 	if _export_restore.empty():
 		var saved = {}
 		for key in EXPORT_SETTINGS:
@@ -7716,7 +7780,7 @@ const MAX_AI_STEPS = 64
 const LOOK_ONLY_CMDS = ["set_verbose", "status", "list_symbol_assets", "list_symbols", "capture", "view",
 	"list_labels", "history", "list_paths", "list_path_styles", "input_status", "export_map",
 	"list_styles", "list_territories", "get_overlays", "list_panels", "tool_options", "app_lists",
-	"land_grid", "map_layers", "coast_polygons", "generate_names", "map_json", "export_uvtt", "layer_presets", "palettes", "load_errors", "autoloads", "tree", "describe", "methods", "signals", "scripts"]
+	"land_grid", "map_layers", "coast_polygons", "generate_names", "map_json", "export_uvtt", "layer_presets", "symbol_rules", "hex_crawl", "export_player_map", "palettes", "load_errors", "autoloads", "tree", "describe", "methods", "signals", "scripts"]
 
 var _paused = false
 var _keep_captures = 20
@@ -7996,7 +8060,9 @@ const UVTT_MOD = "uvtt-export"
 const LAYERS_MOD = "advanced-layers"
 # Thin Rivers needs no calls: it lowers the river tool's smallest width, which
 # carve_river and status read live. Listed so status shows whether it is on.
-const OTHER_MODS = ["uvtt-export", "advanced-layers", "thin-rivers"]
+const SYMBOLS_MOD = "symbols"
+const HEX_MOD = "hex-crawl"
+const OTHER_MODS = ["uvtt-export", "advanced-layers", "thin-rivers", "symbols", "hex-crawl"]
 # A path on symbol layer n (-5 to 5) draws at depth 500 + n, the depth
 # Advanced Layers gives it: above lower layers' symbols, under its own and
 # higher ones. 0 and 999 stay Wonderdraft's own "under" and "over symbols".
@@ -8018,7 +8084,23 @@ func _mod_version(node):
 	var info = _oget(node, "_info")
 	if typeof(info) == TYPE_DICTIONARY and info.has("version"):
 		return str(info["version"])
-	return null
+	# A mod that keeps no version: from the mod.json beside its script.
+	var script = node.get_script()
+	var path = str(script.resource_path) if script != null else ""
+	if path == "":
+		return null
+	if not _manifest_versions.has(path):
+		_manifest_versions[path] = null
+		var file = File.new()
+		if file.open(path.get_base_dir().plus_file("mod.json"), File.READ) == OK:
+			var data = parse_json(file.get_as_text())
+			file.close()
+			if typeof(data) == TYPE_DICTIONARY and data.has("version"):
+				_manifest_versions[path] = str(data["version"])
+	return _manifest_versions[path]
+
+# Script path -> version, read once (status is polled).
+var _manifest_versions = {}
 
 func _mods_view():
 	var out = {}
@@ -8066,7 +8148,7 @@ func _uvtt_busy():
 	var runner = _uvtt_runner()
 	return runner != null and _oget(runner, "busy") == true
 
-func _cmd_export_uvtt(g, canvas, req):
+func _cmd_export_uvtt(g, canvas, req, check_only = false, player = false):
 	var mod = _mod_node(UVTT_MOD)
 	if mod == null:
 		return _err("the UVTT Export mod is not loaded: install it in Cartouche (Browse, UVTT Export), turn it on and restart Wonderdraft")
@@ -8121,6 +8203,12 @@ func _cmd_export_uvtt(g, canvas, req):
 		return _err("the UVTT Export mod changed: its planner returned no plan")
 	if not plan["ok"]:
 		return _err(str(plan["error"]))
+	if check_only:
+		return _ok({"size": [plan["out_w"], plan["out_h"]]})
+	if not player:
+		var held = _hold_player_pending()
+		if held != "":
+			return _err(held)
 	runner.run({"grid": grid_lines[1], "ppi": int(ppi[1]), "cell": int(cell[1]), "trace": false,
 		"open_folder": false, "grid_settings": grid, "path": path})
 	var squares = typeof(grid) == TYPE_DICTIONARY and grid.has("pattern") and int(grid["pattern"]) != 0
@@ -8237,6 +8325,518 @@ func _cmd_edit_layer_presets(g, req):
 	if not ok:
 		return _err("Advanced Layers refused to %s the preset %s" % [action, name])
 	return _ok({"action": action, "presets": _presets_view(mod)})
+
+const SYMBOL_SWITCHES = {"land_trees": "_trees", "land_symbols": "_symbols", "land_inland": "_inland",
+	"path_trees": "_path_trees", "path_symbols": "_path_symbols", "grid_snap": "_snap",
+	"grid_preview": "_preview", "sea_color": "_sea", "invert_list": "_invert"}
+const PATH_MARGIN_MAX = 200
+
+# The mod's picture of the water when we asked for a new one.
+var _sea_before = null
+
+# [mod, ""], [null, ""] when it is off, or [null, why] when it changed.
+func _symbols_mod():
+	var mod = _mod_node(SYMBOLS_MOD)
+	if mod == null:
+		return [null, ""]
+	var bad = "the Symbols mod changed: it has no %s; update Worldmap MCP"
+	if not mod.has_method("_check"):
+		return [null, bad % "_check"]
+	var lock = _oget(mod, "_lock")
+	if typeof(lock) != TYPE_OBJECT or lock == null or not lock.has_method("_filter"):
+		return [null, bad % "check of new symbols"]
+	for name in ["types", "path_types", "snap", "sea_color", "_next_id", "_cells", "_off_paths"]:
+		if not _has_property(lock, name):
+			return [null, bad % name]
+	for name in SYMBOL_SWITCHES.values() + ["_margin"]:
+		if typeof(_oget(mod, name)) != TYPE_OBJECT or _oget(mod, name) == null:
+			return [null, bad % ("setting " + name)]
+	return [mod, ""]
+
+func _symbol_rules_view(mod):
+	var out = {}
+	for key in SYMBOL_SWITCHES.keys():
+		out[key] = _oget(mod, SYMBOL_SWITCHES[key]).pressed
+	out["path_margin"] = int(_oget(mod, "_margin").value)
+	return out
+
+func _cmd_symbol_rules():
+	var got = _symbols_mod()
+	if got[0] == null:
+		return _err(got[1] if got[1] != "" else "the Symbols mod is not loaded: install it in Cartouche (Browse, Symbols), turn it on and restart Wonderdraft")
+	return _ok({"rules": _symbol_rules_view(got[0]), "mod_version": _mod_version(got[0])})
+
+# Through the panel's own controls, as clicks: Cartouche remembers them.
+func _cmd_set_symbol_rules(req):
+	var got = _symbols_mod()
+	if got[0] == null:
+		return _cmd_symbol_rules()
+	var mod = got[0]
+	var wanted = {}
+	for key in SYMBOL_SWITCHES.keys():
+		if _dget(req, key, null) != null:
+			var value = _bool_param(req, key, false)
+			if not value[0]:
+				return _err(value[1])
+			wanted[key] = value[1]
+	var margin = null
+	if _dget(req, "path_margin", null) != null:
+		var number = _num_param(req, "path_margin", 0)
+		if not number[0]:
+			return _err(number[1])
+		margin = number[1]
+		if margin < 0 or margin > PATH_MARGIN_MAX or margin != floor(margin) or int(margin) % 5 != 0:
+			return _err("path_margin must be from 0 to %d, in steps of 5" % PATH_MARGIN_MAX)
+	var previous = _symbol_rules_view(mod)
+	for key in wanted.keys():
+		_set_toggle(_oget(mod, SYMBOL_SWITCHES[key]), wanted[key])
+	if margin != null:
+		_oget(mod, "_margin").value = margin
+	mod._check()
+	return _ok({"rules": _symbol_rules_view(mod), "previous": previous})
+
+# Before symbols are placed: {error, wait, lock, mod, water}. `lock` is null
+# when the mod is off, not asked for, or has nothing to do.
+func _symbols_ready(canvas, brush, records, req):
+	var out = {"error": "", "wait": false, "lock": null, "mod": null, "sea_tint": null}
+	if _dget(req, "mod_rules", false) != true:
+		return out
+	var got = _symbols_mod()
+	if got[0] == null:
+		if got[1] != "":
+			out["error"] = got[1] + ", or pass mod_rules=false"
+		return out
+	# Reads the switches, and judges what the user has just painted: that
+	# must not be mistaken for ours.
+	got[0]._check()
+	var lock = _oget(got[0], "_lock")
+	if lock.types + lock.path_types == 0 and not lock.snap and lock.sea_color == null:
+		return out
+	if lock.sea_color != null:
+		var tinted = false
+		for built in records:
+			if built[3] == "sample_color":
+				tinted = true
+		var water = lock.sea_color
+		if tinted and _oget(canvas, "current_tool") != brush:
+			# The mod draws its picture of the water only while a symbol
+			# brush is in use. Ask for one; it is there a few frames later.
+			if _dget(req, "water_ready", false) != true:
+				_sea_before = _oget(water, "_image")
+				water.look(canvas)
+				out["wait"] = true
+				return out
+			water.look(canvas)
+			var image = _oget(water, "_image")
+			out["sea_tint"] = image != null and image != _sea_before
+			_sea_before = null
+			if not out["sea_tint"]:
+				lock.sea_color = null
+	out["lock"] = lock
+	out["mod"] = got[0]
+	return out
+
+# The mod's check of new symbols, on the ones just loaded: it moves them, tints
+# them and takes them back in the editor, and here each entry is a stand-in for
+# the snapshot its own brush keeps. {kept: [nodes], taken_back, moved, rules}.
+func _judge_symbols(canvas, brush, nodes, ready):
+	var lock = ready["lock"]
+	var entries = []
+	var by_id = {}
+	var from = {}
+	for node in nodes:
+		entries.append({"id": node.id, "position": node.position, "sample": node.sample, "grid_buckets": null})
+		by_id[node.id] = node
+		from[node.id] = node.position
+	var cells = lock._cells
+	lock._cells = {}
+	lock._next_id = nodes[0].id
+	if lock.path_types != 0:
+		lock._off_paths.refresh(_oget(canvas, "paths"))
+	lock._filter(entries, brush, _oget(canvas, "landmass"), _oget(canvas, "grid_tool"))
+	lock._next_id = brush.sprite_id
+	lock._cells = cells
+	# Those taken back are freed already: only the ids left are looked at.
+	var kept = []
+	var moved = 0
+	for entry in entries:
+		var node = by_id[entry["id"]]
+		kept.append(node)
+		if node.position.distance_to(from[entry["id"]]) > 0.01:
+			moved += 1
+	return {"kept": kept, "taken_back": nodes.size() - kept.size(), "moved": moved,
+		"rules": _symbol_rules_view(ready["mod"]), "sea_tint": ready["sea_tint"]}
+
+const HEX_CHOICES = {"style": ["0101", "01.01", "A1", "1, 2, 3"],
+	"corner": ["top left", "top right", "bottom left", "bottom right"],
+	"place": ["top", "middle", "bottom"]}
+const HEX_NUMBERS = {"first_column": [0, 9999], "first_row": [0, 9999], "size": [10, 40]}
+const HEX_SHAPES = {1: "square", 2: "flat hex", 3: "pointed hex"}
+const MAX_MARKS = 2000
+const MAX_CELLS_LISTED = 1000
+# The mod's stages of a player export.
+const PLAYER_IDLE = 0
+const PLAYER_PENDING = 1
+const PLAYER_COVERING = 2
+const PLAYER_CHOOSING = 3
+const PLAYER_EXPORTING = 4
+const PLAYER_COVER_MS = 20000
+
+# [mod, player, ""] or [null, null, why]. Caught up with this map and its grid.
+func _hex_mod(g, canvas):
+	var mod = _mod_node(HEX_MOD)
+	if mod == null:
+		return [null, null, "the Hex Crawl mod is not loaded: install it in Cartouche (Browse, Hex Crawl), turn it on and restart Wonderdraft"]
+	var player = _oget(mod, "_player")
+	var bad = "the Hex Crawl mod changed: it has no %s; update Worldmap MCP"
+	for method in ["_look", "_fill", "_on_changed"]:
+		if not mod.has_method(method):
+			return [null, null, bad % method]
+	if typeof(player) != TYPE_OBJECT or player == null:
+		return [null, null, bad % "player map"]
+	for method in ["_on_switch", "_on_color", "_on_all", "_mark", "_on_export", "_enter", "_need_lines", "_count", "_usable", "_fits", "_state", "_show_state"]:
+		if not player.has_method(method):
+			return [null, null, bad % method]
+	for name in ["_stage", "_hand", "_lines", "_cells", "_sig", "_shade", "_unseen", "_dialog"]:
+		if not _has_property(player, name):
+			return [null, null, bad % name]
+	if typeof(_oget(mod, "_controls")) != TYPE_DICTIONARY or _oget(mod, "_controls").empty():
+		return [null, null, "Hex Crawl has no panel in this Cartouche; update Cartouche"]
+	# What it does every frame: a map opened or a grid set since then counts.
+	mod._look(g)
+	if _oget(mod, "_canvas_id") != canvas.get_instance_id():
+		return [null, null, "Hex Crawl has not caught up with this map yet; try again in a moment"]
+	return [mod, player, ""]
+
+# Every numbered cell: {number: [cell, middle]}, numbered as the map is.
+func _hex_labels(mod, player):
+	var out = {}
+	var set = mod.settings
+	var found = mod.Cells.find(player._sig)
+	for item in mod.Numbering.texts(found, set.style, set.corner, set.first_column, set.first_row):
+		out[item[1]] = [mod.Cells.cell_at(player._sig, item[0]), item[0]]
+	return out
+
+func _hex_view(mod, player):
+	var set = mod.settings
+	var numbers = {"show": set.show, "outline": set.outline, "size": set.size,
+		"first_column": set.first_column, "first_row": set.first_row,
+		"color": "#" + str(set.color).substr(2, 6)}
+	for key in HEX_CHOICES.keys():
+		numbers[key] = HEX_CHOICES[key][set[key]]
+	var sig = player._sig
+	var usable = player._usable()
+	var explored = null
+	var total = null
+	if usable:
+		player._need_lines()
+		player._count()
+		explored = player._known
+		total = player._all
+	return {"numbers": numbers, "note": str(_oget(mod, "_told")),
+		"grid": null if sig == null else {"shape": HEX_SHAPES[int(sig[0])], "size": sig[1]},
+		"player_map": {"tracking": player._on, "fog_color": "#" + player._color.to_html(false),
+			"explored": explored, "cells": total, "usable": usable, "note": player._state()},
+		"mod_version": _mod_version(mod)}
+
+func _cmd_hex_crawl(g, canvas, req):
+	var got = _hex_mod(g, canvas)
+	if got[0] == null:
+		return _err(got[2])
+	var out = _hex_view(got[0], got[1])
+	var listed = _dget(req, "list", null)
+	if listed != null:
+		if typeof(listed) != TYPE_STRING or not ["explored", "hidden"].has(listed):
+			return _err("list must be explored or hidden")
+		if not got[1]._usable():
+			return _err(_hex_unusable(got[1]))
+		var fits = got[1]._fits()
+		var labels = _hex_labels(got[0], got[1])
+		var found = []
+		for number in labels.keys():
+			if (fits and got[1]._cells.has(labels[number][0])) == (listed == "explored"):
+				found.append(number)
+		found.sort()
+		out["listed"] = found.size()
+		if found.size() > MAX_CELLS_LISTED:
+			found.resize(MAX_CELLS_LISTED)
+		out["list"] = found
+	return _ok(out)
+
+func _hex_unusable(player):
+	if not player._on:
+		return "explored cells aren't tracked on this map: turn it on with hex_crawl(track=true)"
+	return str(player._state())
+
+func _cmd_set_hex_crawl(g, canvas, req):
+	var got = _hex_mod(g, canvas)
+	if got[0] == null:
+		return _err(got[2])
+	var mod = got[0]
+	var player = got[1]
+	if player._stage >= PLAYER_COVERING:
+		return _err("Hex Crawl is exporting a player map; finish or cancel it in Wonderdraft first")
+	var wanted = {}
+	for key in ["show", "outline", "track"]:
+		if _dget(req, key, null) != null:
+			var value = _bool_param(req, key, false)
+			if not value[0]:
+				return _err(value[1])
+			wanted[key] = value[1]
+	for key in HEX_CHOICES.keys():
+		var choice = _dget(req, key, null)
+		if choice != null:
+			var index = HEX_CHOICES[key].find(choice.to_lower() if key != "style" else choice) if typeof(choice) == TYPE_STRING else -1
+			if index < 0:
+				return _err("%s must be one of: %s" % [key, PoolStringArray(HEX_CHOICES[key]).join(" | ")])
+			wanted[key] = index
+	for key in HEX_NUMBERS.keys():
+		if _dget(req, key, null) != null:
+			var number = _num_param(req, key, 0)
+			var span = HEX_NUMBERS[key]
+			if not number[0]:
+				return _err(number[1])
+			if number[1] != floor(number[1]) or number[1] < span[0] or number[1] > span[1]:
+				return _err("%s must be a whole number from %d to %d" % [key, span[0], span[1]])
+			wanted[key] = int(number[1])
+	for key in ["color", "fog_color"]:
+		if _dget(req, key, null) != null:
+			var color = _hex_color(_dget(req, key, null))
+			if not color[0]:
+				return _err("%s: %s" % [key, color[1]])
+			wanted[key] = color[1]
+	var numbers = false
+	for key in wanted.keys():
+		if key == "track" or key == "fog_color":
+			continue
+		mod.settings[key] = wanted[key].to_html() if key == "color" else wanted[key]
+		numbers = true
+	if numbers:
+		# The panel shows them, then takes them over as after a click.
+		mod._fill()
+		mod._on_changed(null)
+	if wanted.has("track") and wanted["track"] != player._on:
+		player._on_switch(wanted["track"])
+	if wanted.has("fog_color"):
+		player._on_color(wanted["fog_color"])
+	if not wanted.empty():
+		_unrecorded_changes = true
+		mod._look(g)
+	return _ok(_hex_view(mod, player))
+
+# Reveal or hide cells, as a drag with the panel's Reveal and Hide does: by
+# number, by a point in them, by an area (cells whose middle is in it) or all.
+func _cmd_mark_cells(g, canvas, req):
+	var got = _hex_mod(g, canvas)
+	if got[0] == null:
+		return _err(got[2])
+	var mod = got[0]
+	var player = got[1]
+	if player._stage >= PLAYER_COVERING:
+		return _err("Hex Crawl is exporting a player map; finish or cancel it in Wonderdraft first")
+	if not player._usable():
+		return _err(_hex_unusable(player))
+	var reveal = _bool_param(req, "reveal", true)
+	if not reveal[0]:
+		return _err(reveal[1])
+	var every = _bool_param(req, "all", false)
+	if not every[0]:
+		return _err(every[1])
+	var ways = 1 if every[1] else 0
+	for key in ["numbers", "points", "rect", "polygon"]:
+		if _dget(req, key, null) != null:
+			ways += 1
+	if ways != 1:
+		return _err("say which cells in one way: numbers, points, rect, polygon or all")
+	player._need_lines()
+	player._count()
+	var before = player._known
+	var at = []
+	if every[1]:
+		player._on_all(reveal[1])
+	else:
+		var spots = _hex_spots(g, mod, player, req)
+		if not spots[0]:
+			return _err(spots[1])
+		at = spots[1]
+		var hand = player._hand
+		player._hand = player.REVEAL if reveal[1] else player.HIDE
+		for point in at:
+			player._mark(point, point)
+		player._hand = hand
+		if hand == player.NOTHING:
+			player._shade.clear()
+		player._show_state()
+	_unrecorded_changes = true
+	player._count()
+	return _ok({"explored": player._known, "cells": player._all, "changed": int(abs(player._known - before)),
+		"matched": player._all if every[1] else at.size()})
+
+# [true, [a point in each cell]] or [false, why].
+func _hex_spots(g, mod, player, req):
+	var out = []
+	var size = Vector2(float(_oget(g, "map_width")), float(_oget(g, "map_height")))
+	var numbers = _dget(req, "numbers", null)
+	var points = _dget(req, "points", null)
+	if numbers != null:
+		if typeof(numbers) != TYPE_ARRAY or numbers.empty() or numbers.size() > MAX_MARKS:
+			return [false, "numbers must be a list of 1 to %d cell numbers" % MAX_MARKS]
+		var labels = _hex_labels(mod, player)
+		var unknown = []
+		for number in numbers:
+			if typeof(number) == TYPE_STRING and labels.has(number):
+				var at = labels[number][1]
+				out.append(Vector2(clamp(at.x, 0, size.x), clamp(at.y, 0, size.y)))
+			elif unknown.size() < 10:
+				unknown.append(str(number))
+		if not unknown.empty():
+			return [false, "no cell is numbered %s; numbers are written as on the map, such as %s" % [PoolStringArray(unknown).join(", "), str(labels.keys()[0]) if not labels.empty() else "none"]]
+		return [true, out]
+	if points != null:
+		if typeof(points) != TYPE_ARRAY or points.empty() or points.size() > MAX_MARKS:
+			return [false, "points must be a list of 1 to %d [x, y]" % MAX_MARKS]
+		for point in points:
+			if typeof(point) != TYPE_ARRAY or point.size() != 2 or typeof(point[0]) != TYPE_REAL or typeof(point[1]) != TYPE_REAL:
+				return [false, "points must be [x, y] pairs in map pixels"]
+			if point[0] < 0 or point[1] < 0 or point[0] > size.x or point[1] > size.y:
+				return [false, "(%s, %s) is outside the map" % [point[0], point[1]]]
+			out.append(Vector2(point[0], point[1]))
+		return [true, out]
+	var area = _area_param(g, req)
+	if not area[0]:
+		return area
+	for line in player._lines.keys():
+		for along in player._lines[line]:
+			var middle = mod.Cells.middle(player._sig, line, along)
+			# A cell cut off by the edge may have its middle off the map: the
+			# nearest point on the map stands for it, if that is in the cell.
+			# Just inside: a rect's far edges don't count as in it.
+			var spot = Vector2(clamp(middle.x, 0, size.x - 0.1), clamp(middle.y, 0, size.y - 0.1))
+			if mod.Cells.cell_at(player._sig, spot) == Vector2(line, along) and _area_has(area[1], spot):
+				out.append(spot)
+	if out.empty():
+		return [false, "no cell has its middle in that area"]
+	if out.size() > MAX_MARKS:
+		return [false, "that area holds %d cells, more than %d in one call; use smaller areas, or all" % [out.size(), MAX_MARKS]]
+	return [true, out]
+
+# A player map: the mod covers what isn't explored, waits until that is on the
+# screen and opens Wonderdraft's export window. We close that window and start
+# the export ourselves, with the path given; the cover stays until it is over.
+var _player_export = {}
+var _player_result = null
+
+func _cmd_export_player_map(g, canvas, req):
+	var got = _hex_mod(g, canvas)
+	if got[0] == null:
+		return _err(got[2])
+	var player = got[1]
+	if not player._usable():
+		return _err(_hex_unusable(player))
+	if player._stage >= PLAYER_COVERING:
+		return _err("Hex Crawl is exporting a player map already; finish or cancel it in Wonderdraft first")
+	if get_viewport().gui_has_modal_stack() or _dialog_open():
+		return _err("a dialog or menu is open in Wonderdraft; close it first")
+	var kind = _dget(req, "kind", "normal")
+	if typeof(kind) != TYPE_STRING or not ["normal", "upscale", "uvtt"].has(kind):
+		return _err("kind must be normal, upscale or uvtt (a heightmap can't be covered)")
+	var checked = _run_player_export(g, canvas, req, kind, true)
+	if not checked["ok"]:
+		return checked
+	player._count()
+	player._on_export()
+	if player._stage != PLAYER_COVERING:
+		return _err("Hex Crawl did not start a player map; try again in a moment")
+	_player_result = {"state": "running"}
+	_player_export = {"player": player.get_instance_id(), "canvas": canvas.get_instance_id(), "req": req, "kind": kind,
+		"step": "cover", "until": OS.get_ticks_msec() + PLAYER_COVER_MS}
+	return _ok({"path": str(_dget(req, "path", "")).replace("\\", "/"), "kind": kind, "exporting": true,
+		"explored": player._known, "cells": player._all})
+
+func _run_player_export(g, canvas, req, kind, check_only):
+	if kind == "uvtt":
+		return _cmd_export_uvtt(g, canvas, req, check_only, true)
+	return _cmd_export_map(g, req, check_only, true)
+
+func _end_player_export(player, error):
+	if player != null and player._stage >= PLAYER_COVERING:
+		if player._dialog != null and player._dialog.visible:
+			player._dialog.hide()
+		player._enter(PLAYER_IDLE)
+		player._show_state()
+	_player_export = {}
+	_player_result = {"state": "done" if error == "" else "failed", "error": error if error != "" else null,
+		"window_hidden": player != null and player._unseen == true}
+
+# Once a frame, one step at a time.
+func _step_player_export():
+	if _player_export.empty():
+		return
+	var job = _player_export
+	var player = instance_from_id(job["player"])
+	var g = get_node(GLOBAL_PATH) if has_node(GLOBAL_PATH) else null
+	var canvas = get_node(CANVAS_PATH) if has_node(CANVAS_PATH) else null
+	if player == null or g == null or canvas == null or canvas.get_instance_id() != job["canvas"]:
+		# Not the mod's player either: its cover and window went with the map,
+		# and it starts afresh with the next one.
+		_end_player_export(null, "the map was closed during the export")
+		return
+	if job["step"] == "cover":
+		if player._stage == PLAYER_CHOOSING:
+			player._dialog.hide()
+			job["step"] = "export"
+		elif player._stage < PLAYER_COVERING or OS.get_ticks_msec() > job["until"]:
+			_end_player_export(player, "the cover never came on the screen; keep Wonderdraft's window in view and try again")
+		return
+	if job["step"] == "export":
+		# A frame after the window closed. No full map if the cover is gone.
+		if player._stage != PLAYER_CHOOSING or not player._fog.visible:
+			_end_player_export(player, "the cover was taken away before the export began; try again")
+			return
+		_player_export = {}
+		var started = _run_player_export(g, canvas, job["req"], job["kind"], false)
+		_player_export = job
+		if not started["ok"]:
+			_end_player_export(player, str(started["error"]))
+			return
+		job["step"] = "wait"
+		return
+	if not _export_restore.empty() or _uvtt_busy() or _oget(g, "is_exporting") == true:
+		job["quiet"] = 0
+		return
+	# A few frames, so the mod has seen the end too and lifted the cover itself.
+	job["quiet"] = _dget(job, "quiet", 0) + 1
+	if job["quiet"] > 5:
+		_end_player_export(player, "")
+
+var _pending_player = null
+
+func _hold_player_pending():
+	var mod = _mod_node(HEX_MOD)
+	var player = _oget(mod, "_player") if mod != null else null
+	if typeof(player) != TYPE_OBJECT or player == null or typeof(_oget(player, "_stage")) != TYPE_INT:
+		return ""
+	if player._stage >= PLAYER_COVERING:
+		return "Hex Crawl is exporting a player map, so this would come out covered; finish or cancel it in Wonderdraft first"
+	if player._stage == PLAYER_PENDING:
+		player._stage = PLAYER_IDLE
+		_pending_player = [player.get_instance_id(), get_node(CANVAS_PATH).get_instance_id()]
+	return ""
+
+func _restore_player_pending():
+	if _pending_player == null or not _export_restore.empty() or _uvtt_busy():
+		return
+	if has_node(GLOBAL_PATH) and _oget(get_node(GLOBAL_PATH), "is_exporting") == true:
+		return
+	var player = instance_from_id(_pending_player[0])
+	var map = _pending_player[1]
+	_pending_player = null
+	# On another map, what the mod points at is gone.
+	if not has_node(CANVAS_PATH) or get_node(CANVAS_PATH).get_instance_id() != map:
+		return
+	# Not when the export window was opened meanwhile: that begins afresh.
+	if player != null and player._stage == PLAYER_IDLE and (player._dialog == null or not player._dialog.visible):
+		player._stage = PLAYER_PENDING
 
 const PALETTE_PANELS = {"ground": ["Ground_Color_Panel", "set_ground_colors"], "water": ["Water_Color_Panel", "set_colors"]}
 const MAX_PALETTE = 40

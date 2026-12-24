@@ -10,6 +10,7 @@ import json
 import secrets
 import socket
 import threading
+import time
 
 import pytest
 
@@ -17,6 +18,7 @@ from worldmap_mcp.bridge_client import (
     PROTOCOL_VERSION,
     BridgeClient,
     BridgeCommandError,
+    BridgeProtocolError,
     BridgeUnavailableError,
     BridgeUntrustedError,
     hello_proof,
@@ -129,8 +131,9 @@ def test_nothing_listening():
     s = socket.create_server(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    with pytest.raises(BridgeUnavailableError):
+    with pytest.raises(BridgeUnavailableError, match="switched on in Cartouche") as error:
         BridgeClient(port=port, token=TOKEN).request("ping")
+    assert "restart Wonderdraft" in str(error.value)
 
 
 def test_missing_token_file(tmp_path, monkeypatch):
@@ -150,3 +153,24 @@ def test_oversized_request_is_refused_before_sending():
         assert bridge.received == []
     finally:
         bridge.close()
+
+
+def test_a_connection_dropped_while_sending_is_a_bridge_error():
+    class Dropped:
+        def sendall(self, data):
+            raise BrokenPipeError(32, "Broken pipe")
+
+    with pytest.raises(BridgeProtocolError, match="closed the connection"):
+        BridgeClient._send(Dropped(), {"cmd": "hello"})
+
+
+def test_a_connection_reset_while_reading_is_a_bridge_error():
+    class Reset:
+        def settimeout(self, seconds):
+            pass
+
+        def recv(self, size):
+            raise ConnectionResetError(54, "Connection reset by peer")
+
+    with pytest.raises(BridgeProtocolError, match="closed the connection"):
+        BridgeClient._read(Reset(), time.monotonic() + 5)

@@ -64,6 +64,9 @@ expect. Work on a map you can afford to lose, and save often.
 - **One scale bar per map**: `set_scale_bar` replaces the existing one.
 - **`read_land`** sees land and water only; rivers and lakes drawn with the
   freshwater tools count as land there.
+- **`check_map`** can miss a river that stops only a few pixels short of the
+  water it should reach, or a wide river that ends nowhere. `not_checked`
+  says so when the rivers could not be read.
 - **`dump_map` is read-only**: a map can't be loaded back from its JSON.
 - **`place_image`** takes your own .png files only, from outside
   Wonderdraft's folders. The picture is kept in the map file, so big pictures

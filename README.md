@@ -29,18 +29,25 @@ local MCP servers, on the same Windows computer.
    approved that exact file; until then it installs the mod alone and says
    the program is waiting for the list's check. The list's approval is not
    a safety check; the program runs with your permissions when you start it.
-3. Cartouche never starts the program. Select the mod and press **Program
+3. Switch **Worldmap MCP bridge** on in Cartouche's mod list. A new mod
+   starts switched off, for safety.
+4. Cartouche never starts the program. Select the mod and press **Program
    folder** in its details pane (the folder is
-   `%LOCALAPPDATA%\Cartouche\companions\worldmap-mcp`).
-4. Quit your AI app, then in that folder run the shortcut for your AI app: **Connect Claude Code**,
+   `%LOCALAPPDATA%\Cartouche\companions\worldmap-mcp`), then open the
+   `worldmap-mcp` folder inside it.
+5. Quit your AI app, then double-click the shortcut for it there: **Connect Claude Code**,
    **Connect Codex**, **Connect Claude Desktop**, **Connect Cursor** or
    **Connect VS Code**. Claude Desktop and Cursor have no add command, so
    their shortcuts show the config file they will change, ask first, back it
    up and touch only their own entry. Claude Code, Codex and VS Code use
    that app's own add command. The Claude Desktop, Cursor and VS Code
    connections are untested in those apps. Start the app again afterwards.
-5. Restart Wonderdraft and your AI app, open a map and ask your assistant to
+6. Restart Wonderdraft and your AI app, open a map and ask your assistant to
    build something.
+
+**Next time,** the mod is still on and your AI app still connected: start
+Wonderdraft, open your map, then start your AI app and ask if it can see the
+map.
 
 To update, quit your AI app first, then update the mod in Cartouche; once the list has approved the new
 program, Cartouche asks you to install it too.
@@ -106,6 +113,8 @@ Optional. When these mods are loaded, your assistant uses them too.
 | [UVTT Export](https://github.com/thekannen/uvtt-export) | Exports the map as a Universal VTT file (`.dd2vtt`) for virtual tabletops. |
 | [Advanced Layers](https://github.com/thekannen/advanced-layers) | Puts roads and rivers on symbol layers, so hiding a layer hides its paths too, and applies, saves, renames and deletes your layer presets. |
 | [Thin Rivers](https://github.com/thekannen/thin-rivers) | Carves rivers and streams down to 1 px wide, below Wonderdraft's usual 2 px. |
+| [Symbols](https://github.com/thekannen/symbols) | Follows your rules when it places symbols: on land, off paths, in the middle of the grid's cells, tinted with the sea's color. Reads and changes those rules when you ask. |
+| [Hex Crawl](https://github.com/thekannen/hex-crawl) | Numbers the grid's cells, marks which ones your players have explored, and exports player maps with the rest covered. |
 
 ## Inside Wonderdraft
 

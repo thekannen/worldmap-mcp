@@ -341,7 +341,9 @@ def test_a_range_never_mirrors_its_mountains(monkeypatch):
 
     placed = []
     monkeypatch.setattr(server, "_probe", probe)
-    monkeypatch.setattr(server, "place_symbols", lambda s: placed.extend(s) or {"placed": len(s)})
+    monkeypatch.setattr(
+        server, "place_symbols", lambda s, **_: placed.extend(s) or {"placed": len(s)}
+    )
     server.scatter_symbols(spine=[[400, 500], [1400, 500]], set="peaks", count=40, seed=3)
     assert placed and not any(s["mirror"] for s in placed)
 

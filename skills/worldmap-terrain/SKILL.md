@@ -119,7 +119,9 @@ larger river. They merge, never split, and never cross a spine.
 6. Never from sea to sea, never forking downstream (a small delta at a flat
    mouth is the only exception), never through a range's spine except at a
    gap.
-7. Look at each river after carving: `screenshot(rect=...)` around it.
+7. Look at each river after carving: `screenshot(rect=...)` around it. Then
+   `check_map()`: `loose_rivers` names each river that reaches no water, with
+   the gap from its `end` to the nearest `water`.
 
 Wet and dry sides: the windward side of the main range gets most of the
 rivers; the far side a few short ones, or a river that wanders far to reach
@@ -152,6 +154,8 @@ the wet side, thinning toward dry land and high peaks.
    `"pine"`, `"oak"`, `"palm"`). One style; two or three species. Pines for
    cold or high ground, broadleaf for temperate lowland, palms for the
    tropics.
+   With the Symbols mod on, trees in water are taken back (`taken_back` in the
+   reply): fine at a ragged coast, but many mean the outline runs into the sea.
 2. Lay each forest in one call with the forest mode:
    `scatter_symbols(area=[irregular outline], textures=[mixed], count=N, spacing=S, symbol_width=D, forest=true)`.
    It thins the trees toward a ragged edge, leaves a few outliers beyond it

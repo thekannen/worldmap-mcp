@@ -286,3 +286,156 @@ def test_coasts_too_small_or_cut_by_the_frame_are_not_judged():
     assert "smooth_coast" not in names(run(land(coasted(1.0, share=0.004))))
     assert "smooth_coast" not in names(run(land(coasted(1.0, bbox=(0, 200, 900, 500)))))
     assert "smooth_coast" not in names(run(land(coasted(0))))
+
+
+def town(x, y, size=40):
+    return {
+        "texture": "res://sprites/symbols/towns/town_1",
+        "type": "symbol",
+        "x": x,
+        "y": y,
+        "cx": x,
+        "cy": y,
+        "w": size,
+        "h": size,
+    }
+
+
+def inland(symbols=(), labels=GOOD_LABELS, is_fresh=lambda x, y: False, rivers=None, boxes=()):
+    """A map that is land from edge to edge, with freshwater where asked."""
+    return mapcheck.check(
+        land(mass(share=0.99, bbox=(0, 0, W, H)), fraction=0.99),
+        lambda x, y: True,
+        list(symbols),
+        list(labels),
+        CLEAN_LAYOUT,
+        {**FINISHED, "boxes": list(boxes)},
+        W,
+        H,
+        is_fresh=is_fresh,
+        rivers=rivers,
+    )
+
+
+def finding(report, check):
+    return next((f for f in report["findings"] if f["check"] == check), None)
+
+
+def name_beside(x, y, text="Aldwick", **kw):
+    return {"text": text, "x": x, "y": y, "w": 90, "h": 24, "size": 18, **kw}
+
+
+def river_at(x0, x1):
+    return lambda x, y: x0 <= x <= x1
+
+
+def test_a_settlement_name_across_a_river_is_named():
+    report = inland([town(500, 500)], [*GOOD_LABELS, name_beside(575, 500)], river_at(570, 595))
+    found = finding(report, "label_on_river")
+    assert found and found["count"] == 1 and "Aldwick" in found["detail"]
+    assert found["skill"] == "worldmap-labels"
+
+
+def test_a_settlement_name_clear_of_the_river_passes():
+    report = inland([town(500, 500)], [*GOOD_LABELS, name_beside(575, 500)], river_at(440, 465))
+    assert finding(report, "label_on_river") is None
+
+
+def test_a_rivers_own_name_may_lie_on_it():
+    for label in (
+        name_beside(575, 500, text="River Merrow"),
+        name_beside(575, 500, text="The Merrow", rotation=60),
+    ):
+        report = inland([town(500, 500)], [*GOOD_LABELS, label], river_at(570, 595))
+        assert finding(report, "label_on_river") is None, label
+
+
+def test_a_name_far_from_any_settlement_is_not_judged_as_one():
+    report = inland([town(500, 500)], [*GOOD_LABELS, name_beside(1400, 800)], river_at(1390, 1420))
+    assert finding(report, "label_on_river") is None
+
+
+def test_settlements_mostly_away_from_water_are_named():
+    dry = [town(900 + 120 * i, 300) for i in range(6)]
+    found = finding(inland(dry, is_fresh=river_at(90, 110)), "dry_settlements")
+    assert found and found["count"] == 6 and found["skill"] == "worldmap-settlements"
+
+
+def test_settlements_with_a_fair_share_on_water_pass():
+    mixed = [town(130, 150 + 120 * i) for i in range(3)]
+    mixed += [town(900 + 120 * i, 300) for i in range(4)]
+    assert finding(inland(mixed, is_fresh=river_at(90, 110)), "dry_settlements") is None
+
+
+def test_a_few_settlements_are_too_few_to_judge_for_water():
+    few = [town(900 + 120 * i, 300) for i in range(4)]
+    assert finding(inland(few, is_fresh=river_at(90, 110)), "dry_settlements") is None
+
+
+def test_settlements_report_the_distance_to_the_next_one():
+    rows = inland([town(500, 500), town(800, 900), town(530, 540)])["settlements"]
+    assert [r["nearest_px"] for r in rows] == [50, 450, 50]
+    assert inland([town(500, 500)])["settlements"][0]["nearest_px"] is None
+
+
+def test_a_busy_map_counts_every_settlement_and_lists_the_driest():
+    towns = [town(130, 20 + 20 * i, size=10) for i in range(40)] + [town(600, 500)]
+    report = inland(towns, is_fresh=river_at(90, 110))
+    assert report["settlements_total"] == 41 and len(report["settlements"]) == 40
+    assert any(r["x"] == 600 for r in report["settlements"])
+
+
+# Rows as read_map_layers gives them, 20 cells across a 1920 px map (96 px each).
+MAIN = "....#####~##########"
+
+
+def rows(*stream):
+    """A river down column 9 from edge to edge, the sea on the left, and the
+    given rows laid over it from row 3 on."""
+    out = [MAIN] * 11
+    for i, row in enumerate(stream):
+        out[3 + i] = row
+    return out
+
+
+def test_a_stream_that_stops_short_of_its_river_is_named_with_the_gap():
+    found = finding(inland(rivers=rows("....#####~###~~~~###")), "loose_rivers")
+    assert found and found["count"] == 1 and found["skill"] == "worldmap-terrain"
+    [loose] = found["rivers"]
+    assert loose["end"] == [1296, 344] and loose["water"] == [912, 344]
+
+
+def test_streams_that_join_a_river_the_sea_a_lake_or_the_map_edge_pass():
+    for stream in (
+        "....#####~~~~~~~~###",  # the river
+        "....~~~~#~##########",  # the sea
+        "....#####~##~~~oo###",  # a lake
+        "....#####~######~~~~",  # off the map
+    ):
+        assert finding(inland(rivers=rows(stream)), "loose_rivers") is None, stream
+
+
+def test_a_pond_too_short_to_be_a_stream_is_not_named():
+    wide = ["#" * 120] * 60
+    wide[30] = "#" * 60 + "~~" + "#" * 58
+    assert finding(inland(rivers=wide), "loose_rivers") is None
+
+
+def test_a_stream_too_thin_for_the_point_samples_still_waters_a_town():
+    # land_grid samples points, so a 2 px stream can fall between them; the
+    # averaged rows show it.
+    [row] = inland([town(912 + 60, 500)], rivers=rows())["settlements"]
+    assert row["water_px"] <= 20
+
+
+def test_rivers_not_read_are_reported_as_not_checked():
+    assert "rivers" in inland()["not_checked"]
+    assert "rivers" not in inland(rivers=rows())["not_checked"]
+
+
+def test_a_legends_symbols_are_not_settlements():
+    key = [town(1500, 700 + 40 * i, size=20) for i in range(6)]
+    box = {"x": 1450, "y": 650, "w": 300, "h": 300}
+    report = inland([town(500, 500), *key], is_fresh=river_at(90, 110), boxes=[box])
+    assert report["settlements_total"] == 1
+    assert finding(report, "dry_settlements") is None

@@ -2,6 +2,33 @@
 
 Versions follow major.minor.patch.
 
+## 0.5.0 — 2026-12-24
+
+- Works with the Symbols mod: symbols your assistant places follow the rules
+  you set there (on land, off paths, in the middle of grid cells, tinted with
+  the sea's color), and it says how many were taken back. `symbol_rules` reads
+  and changes the rules; `mod_rules=false` places a symbol exactly where asked.
+- Works with the Hex Crawl mod: `hex_crawl` numbers the grid's cells and tracks
+  explored ones, `mark_cells` reveals and hides them, and `export_player_map`
+  exports the map with every unexplored cell covered, as a picture or, with
+  UVTT Export, a Universal VTT file.
+- Exports that replace a file now fail if the new one was not written, instead
+  of reporting the old file as the result.
+- New skill `worldmap-region`: make a regional or detail map of part of a
+  larger map, at the right scale and in the same look.
+- `check_map` also finds rivers that end nowhere, settlement names across a
+  river or lake, and settlements that are mostly far from water.
+- More map-making advice: legends, roads that run off the map, and rebuilding a
+  map from a picture of it.
+- Fixed: on big maps, `create_detail_map`, `export_map` and `check_map` failed
+  with "Bridge did not answer in time" while Wonderdraft was still working.
+- Fixed: on Retina Macs some rivers stopped with "the mouse moved over
+  Wonderdraft" while the mouse was still.
+- Setup steps: switch the mod on in Cartouche (a new mod starts switched
+  off), where the Connect shortcuts are, and what to do the next time.
+- When nothing answers, the message says to check that the mod is switched on
+  in Cartouche and restart Wonderdraft.
+
 ## 0.4.1 — 2026-12-14
 
 - Fixed: Wonderdraft could close without warning when a map was opened, or

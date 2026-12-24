@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from worldmap_mcp import errors, server, skills
+from worldmap_mcp import errors, installer, server, skills
 
 SERVER = Path(__file__).resolve().parents[1]
 
@@ -79,7 +79,9 @@ def test_an_unknown_skill_is_refused_with_the_list(tmp_path):
         skills.read(name="gamma", library=make_library(tmp_path))
 
 
-def test_the_repository_skills_are_what_the_server_serves():
+def test_the_repository_skills_are_what_the_server_serves(monkeypatch, tmp_path):
+    # Not the copy of a Worldmap MCP installed on this computer, which would win.
+    monkeypatch.setattr(installer, "_mod_folder", lambda: tmp_path)
     listed = server.get_skill()
     index = json.loads((SERVER.parent / "skills" / "skill-index.json").read_text(encoding="utf-8"))
     assert [s["name"] for s in listed["skills"]] == [s["name"] for s in index["skills"]]

@@ -15,6 +15,10 @@ Status: these steps come from old maps, drafting manuals, tutorials and
 measurements of real geography; they have not yet been proven in a full
 training build.
 
+**Part of a map the user already has** (a region of their country, the land
+round one town)? Read [region](../worldmap-region/SKILL.md) first: it enlarges
+that map instead of inventing the land, and replaces section 2 here.
+
 ## 1. Read the brief for five things
 
 1. **Kind and scale.** One island, a coast, a kingdom, a continent, a world.
