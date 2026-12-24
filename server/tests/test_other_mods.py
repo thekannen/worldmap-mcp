@@ -212,6 +212,8 @@ def test_export_player_map(probe, tmp_path):
         "quality": 90,
     }
     assert out["bytes"] == 2 and out["explored"] == 3 and out["cells"] == 9
+    # Rewritten at once, it could keep its time on a coarse file clock (Linux).
+    target.unlink()
     server.export_player_map(str(target), kind="uvtt", ppi=70)
     sent = probe.sent("export_player_map")
     assert sent["ppi"] == 70 and "format" not in sent

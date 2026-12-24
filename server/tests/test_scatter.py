@@ -282,6 +282,8 @@ class ExportStub:
         if cmd == "export_map":
             return {"path": params["path"], "format": params["format"], "exporting": True}
         if cmd == "status":
+            if not any(sent == "export_map" for sent, _ in self.requests):
+                return {"busy": False}
             self.polls += 1
             if self.polls >= 2:
                 self.target.write_bytes(b"x" * 1234)
