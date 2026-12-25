@@ -999,13 +999,13 @@ def smoke_companion(executable: Path, root: Path = ROOT) -> set[str]:
     return _check_tools(tools, executable.name)
 
 
-def check_posix_bundle(bundle: Path, system: str | None = None) -> None:
+def check_posix_bundle(bundle: Path) -> None:
     """A macOS or Linux companion: no symbolic links (Cartouche refuses them),
     and its program and shortcuts executable."""
     links = sorted(p.relative_to(bundle).as_posix() for p in bundle.rglob("*") if p.is_symlink())
     if links:
         raise ValueError(f"the companion holds symbolic links: {links[:5]}")
-    for name in (COMPANION, *(shortcut_file(n, False) for n in shortcuts(system))):
+    for name in (COMPANION, *(shortcut_file(n, False) for n in SHORTCUTS)):
         path = bundle / name
         if not path.is_file() or not os.access(path, os.X_OK):
             raise ValueError(f"{name} is missing or not executable in the companion")
@@ -1023,19 +1023,6 @@ SHORTCUTS = {
 }
 
 
-# Linux has no Claude Desktop shortcut: `register claude-desktop` handles its
-# config file on Windows and macOS only.
-LINUX_SKIPPED_SHORTCUTS = ("Connect Claude Desktop",)
-
-
-def shortcuts(system: str | None = None) -> dict[str, str]:
-    """The shortcuts a companion for this system (sys.platform's name) carries."""
-    system = system if system is not None else sys.platform
-    if system.startswith("linux"):
-        return {k: v for k, v in SHORTCUTS.items() if k not in LINUX_SKIPPED_SHORTCUTS}
-    return dict(SHORTCUTS)
-
-
 def shortcut_file(name: str, windows: bool) -> str:
     """A shortcut's file name: .cmd on Windows, .command on macOS and Linux
     (Finder opens it in Terminal; a Linux file manager runs it as a program
@@ -1043,8 +1030,8 @@ def shortcut_file(name: str, windows: bool) -> str:
     return f"{name}.cmd" if windows else f"{name}.command"
 
 
-def write_shortcuts(bundle: Path, windows: bool = True, system: str | None = None) -> None:
-    for name, arguments in (SHORTCUTS if windows else shortcuts(system)).items():
+def write_shortcuts(bundle: Path, windows: bool = True) -> None:
+    for name, arguments in SHORTCUTS.items():
         target = bundle / shortcut_file(name, windows)
         if windows:
             content = (

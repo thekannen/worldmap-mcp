@@ -65,7 +65,7 @@ def client_file_target(client: str, executable: Path) -> tuple[Path, str, dict[s
     if client == "claude-desktop":
         app_dir = _claude_app_dir()
         if app_dir is None:
-            raise ValueError("Claude Desktop's config file is only handled on Windows and macOS.")
+            raise ValueError("Claude Desktop's config file is not known on this system.")
         return (
             app_dir / "claude_desktop_config.json",
             "mcpServers",
@@ -212,20 +212,9 @@ def claude_registry_paths() -> dict[str, Path]:
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
     code = Path(config_dir) / ".claude.json" if config_dir else Path.home() / ".claude.json"
     paths = {"Claude Code (user scope)": code}
-    if sys.platform == "darwin":
-        paths["Claude Desktop (chat)"] = (
-            Path.home()
-            / "Library"
-            / "Application Support"
-            / "Claude"
-            / "claude_desktop_config.json"
-        )
-    elif sys.platform == "win32":
-        paths["Claude Desktop (chat)"] = (
-            Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-            / "Claude"
-            / "claude_desktop_config.json"
-        )
+    app_dir = _claude_app_dir()
+    if app_dir is not None:
+        paths["Claude Desktop (chat)"] = app_dir / "claude_desktop_config.json"
     return paths
 
 
@@ -261,6 +250,10 @@ def _claude_app_dir() -> Path | None:
         return Path.home() / "Library" / "Application Support" / "Claude"
     if sys.platform == "win32":
         return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Claude"
+    if sys.platform.startswith("linux"):
+        # The XDG rules: a relative XDG_CONFIG_HOME is ignored.
+        chosen = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+        return (chosen if chosen.is_absolute() else Path.home() / ".config") / "Claude"
     return None
 
 

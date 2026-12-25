@@ -99,9 +99,9 @@ offers the Linux build of the program and installs it in the same folder as
 on a Mac, ~/.local/share/cartouche/companions/worldmap-mcp. The shortcuts
 are executable .command scripts: run one from a terminal
 (./"Connect Claude Code.command"), or let your file manager run executable
-scripts and open it there; press Return to close it. There is no Connect
-Claude Desktop shortcut on Linux: the Connect command handles Claude
-Desktop's config file on Windows and macOS only. There is no Linux ARM
+scripts and open it there; press Return to close it. Connect Claude Desktop
+changes ~/.config/Claude/claude_desktop_config.json; it is untested with
+Claude Desktop for Linux, a beta for Ubuntu and Debian. There is no Linux ARM
 build. On Linux the server keeps its files in ~/.local/state/worldmap-mcp
 ($XDG_STATE_HOME/worldmap-mcp when XDG_STATE_HOME is set). Tested only on
 Ubuntu 24.04 under WSL2.

@@ -169,6 +169,22 @@ def test_summary_is_this_versions_changelog_section():
     )
 
 
+def test_summary_joins_wrapped_lines():
+    wrapped = CHANGELOG.replace("- A change.", "- A change\n  over `two`\n  lines.")
+    assert "\n- A change over `two` lines.\n- Another change.\n" in collect_release.summary(
+        wrapped, "1.2.3"
+    )
+
+
+def test_unwrap_keeps_what_needs_its_lines():
+    kept = (
+        "### Heading\nText.\n\n1. One.\n2. Two.\n   - Nested.\n\n"
+        "| a | b |\n|---|---|\n| 1 | 2 |\n\n> Quote.\n> More.\n\n"
+        "```text\nfirst\nsecond\n```\nAfter.\n\nHard  \nbreak."
+    )
+    assert collect_release.unwrap(kept) == kept
+
+
 def test_summary_refuses_a_missing_or_undated_section():
     with pytest.raises(ValueError, match="no '## 9.9.9'"):
         collect_release.summary(CHANGELOG, "9.9.9")

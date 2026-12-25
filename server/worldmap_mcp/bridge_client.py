@@ -9,7 +9,7 @@ import socket
 import time
 from typing import Any
 
-from . import timing
+from . import __version__, timing
 from .errors import (
     BridgeCommandError,
     BridgeError,
@@ -76,6 +76,9 @@ class BridgeClient:
         self.port = port or int(os.environ.get("WORLDMAP_MCP_PORT", DEFAULT_PORT))
         self.timeout = timeout
         self._token = token
+        # Sent with every command, so the mod's panel can say when this side is
+        # older or newer than the mod. None sends nothing, as 0.5.0 and older did.
+        self.client_version: str | None = __version__
 
     def token(self) -> str:
         """Read on every request, so a regenerated token needs no restart."""
@@ -96,7 +99,10 @@ class BridgeClient:
         return value
 
     def request(self, cmd: str, **params: Any) -> dict:
-        payload = json.dumps({"cmd": cmd, **params})
+        message = {"cmd": cmd, **params}
+        if self.client_version is not None:
+            message["client_version"] = self.client_version
+        payload = json.dumps(message)
         size = len(json.dumps({"seq": 1, "payload": payload, "auth": "0" * 64}).encode()) + 1
         if size > MAX_REQUEST_BYTES:
             raise ValidationError(

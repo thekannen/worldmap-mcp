@@ -14,6 +14,7 @@ import time
 
 import pytest
 
+from worldmap_mcp import __version__
 from worldmap_mcp.bridge_client import (
     PROTOCOL_VERSION,
     BridgeClient,
@@ -35,6 +36,7 @@ class FakeBridge:
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.port = self.listener.getsockname()[1]
         self.received: list[dict] = []
+        self.client_versions: list[str | None] = []
         threading.Thread(target=self._serve, daemon=True).start()
 
     def _serve(self) -> None:
@@ -62,6 +64,8 @@ class FakeBridge:
             self._write(f, {"ok": False, "error": "bad or missing token"})
             return
         req = json.loads(env["payload"])
+        # Every request carries it; kept apart so `received` is the command alone.
+        self.client_versions.append(req.pop("client_version", None))
         self.received.append(req)
         if req["cmd"] == "ping":
             resp = {
@@ -101,6 +105,7 @@ def test_ping_round_trip(bridge):
     assert result["pong"] is True
     assert result["protocol"] == PROTOCOL_VERSION
     assert bridge.received == [{"cmd": "ping"}]
+    assert bridge.client_versions == [__version__]
 
 
 def test_unknown_command_is_a_command_error(bridge):

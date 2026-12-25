@@ -11,7 +11,8 @@ one per platform, and the Windows one in "companion" for Cartouche 1.2.0).
 `--changelog` with `--summary-out` also writes the release page's "What's
 new" from this version's CHANGELOG.md section. The section must be dated
 (`## X.Y.Z — YYYY-MM-DD`), so a release cannot go out with the notes of
-"unreleased" work. The summary goes outside the asset folder, so it is never
+"unreleased" work. Its wrapped lines are joined, because a release page shows
+every line break. The summary goes outside the asset folder, so it is never
 uploaded as a download.
 
     python tools/collect_release.py ARTIFACTS OUTPUT --version X.Y.Z \
@@ -100,8 +101,39 @@ def collect(source: Path, output: Path, version: str) -> None:
     (output / "SHA256SUMS").write_text("".join(checksums), encoding="utf-8", newline="\n")
 
 
+# A line that starts its own block: a heading, list item, table row or quote.
+BLOCK_START = re.compile(r"\s*(#{1,6} |[-*+] |\d+[.)] |\||>)")
+
+
+def unwrap(text: str) -> str:
+    """Join each paragraph's and list item's wrapped lines into one.
+
+    GitHub shows a line break in a release's notes as a break, unlike in a
+    file. Code blocks, tables, quotes and hard breaks keep their lines.
+    """
+    lines: list[str] = []
+    fenced = False
+    joinable = False  # whether the next line may continue the last one
+    for line in text.split("\n"):
+        fence = line.lstrip().startswith(("```", "~~~"))
+        if fenced or fence:
+            lines.append(line)
+            fenced = fenced != fence
+            joinable = False
+            continue
+        start = BLOCK_START.match(line)
+        if joinable and line.strip() and not start:
+            lines[-1] += " " + line.strip()
+        else:
+            lines.append(line)
+        whole = start is not None and start.group(1)[0] in "#|>"
+        joinable = bool(line.strip()) and not whole and not line.endswith(("  ", "\\"))
+    return "\n".join(lines)
+
+
 def summary(changelog: str, version: str) -> str:
-    """The release page's "What's new" for `version`: its CHANGELOG section.
+    """The release page's "What's new" for `version`: its CHANGELOG section,
+    unwrapped.
 
     Refuses a missing or undated section.
     """
@@ -119,7 +151,7 @@ def summary(changelog: str, version: str) -> str:
     section = (body[: following.start()] if following else body).strip()
     if not section:
         raise ValueError(f"CHANGELOG.md's {version} section is empty")
-    return f"## What's new in {version}\n\n{section}\n"
+    return f"## What's new in {version}\n\n{unwrap(section)}\n"
 
 
 if __name__ == "__main__":

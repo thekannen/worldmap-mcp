@@ -338,7 +338,9 @@ def _probe(cmd: str, **params: Any) -> dict:
 def ping() -> dict:
     """Check the bridge is up. Reports bridge, protocol, dev_probes, Godot version,
     and bridge_current: whether the running bridge is this version's script.
-    update_available, when a newer release is out, says how to update."""
+    warning, when the mod and this server differ, says which is older and how to
+    update it: tell the user. update_available: a newer release is out, and how
+    to update."""
     result = bridge.request("ping")
     result["companion_version"] = __version__
     running = result.get("bridge_sha256")
@@ -349,7 +351,7 @@ def ping() -> dict:
             expected = None
         result["bridge_current"] = expected is not None and running.lower() == expected
         if not result["bridge_current"]:
-            result["warning"] = (
+            result["warning"] = updates.mismatch(__version__, result.get("bridge_version")) or (
                 "The bridge Wonderdraft is running is not this version's: close "
                 "Wonderdraft, run `worldmap-mcp install` (it updates the Cartouche mod) "
                 "and start Wonderdraft again."

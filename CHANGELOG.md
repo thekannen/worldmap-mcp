@@ -2,6 +2,16 @@
 
 Versions follow major.minor.patch.
 
+## 0.5.1 — 2026-12-24
+
+- Linux: **Connect Claude Desktop** now works there, and the Linux download
+  includes its shortcut. Not yet tried with the Claude Desktop for Linux beta.
+- When the mod and your AI app's side are different versions, the Worldmap MCP
+  panel in Wonderdraft says which one is older, with a **How to update**
+  button, and your assistant is told how to update it.
+- Fixed: with a newer mod than program, the advice was to reinstall the mod,
+  which would have put the older one back.
+
 ## 0.5.0 — 2026-12-24
 
 - Works with the Symbols mod: symbols your assistant places follow the rules

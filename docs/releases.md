@@ -49,7 +49,7 @@ replaces each with a copy of what it points to and refuses one that leaves
 the folder; the ZIP keeps each file's
 Unix mode, so the program and its `.command` shortcuts stay executable.
 On 64-bit Linux it makes the Linux companion the same way; its shortcuts
-are the same `.command` scripts, without Connect Claude Desktop.
+are the same `.command` scripts.
 
 Outputs:
 

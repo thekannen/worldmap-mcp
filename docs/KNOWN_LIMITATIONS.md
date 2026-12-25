@@ -14,9 +14,10 @@ expect. Work on a map you can afford to lose, and save often.
   22.04 or later; no Linux ARM build). On Linux it was tested only on
   Ubuntu 24.04 under WSL2, not on a Linux desktop computer or other
   distributions.
-- **No Connect Claude Desktop on Linux.** `register claude-desktop` handles
-  Claude Desktop's config file on Windows and macOS only; the Linux program
-  has no shortcut for it.
+- **Claude Desktop on Linux is untested.** Connect Claude Desktop writes its
+  config file where the MCP documentation puts it
+  (`~/.config/Claude/claude_desktop_config.json`), but was not tried with the
+  app, which is a beta for Ubuntu and Debian.
 - **Some tools need Wonderdraft's window to be drawing.** While it is
   minimised, the screen is locked or asleep, or a remote desktop is not on
   screen, these are refused: drawing land with the lasso (`fill_land`,

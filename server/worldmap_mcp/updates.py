@@ -230,6 +230,58 @@ def notice(installed: str, newest: str | None, channel: str | None = None) -> di
     return result
 
 
+def mismatch(installed: str, bridge_version: object, channel: str | None = None) -> str | None:
+    """How to update the older side when this server and the running mod differ.
+
+    None when the versions match or the mod's is unknown. An older server never
+    gets `install` as the answer: that would put its older mod back.
+    """
+    mine = parse(installed)
+    mod = parse(bridge_version) if isinstance(bridge_version, str) else None
+    if mine is None or mod is None or mine == mod:
+        return None
+    channel = channel or install_channel()
+    if mine > mod:
+        if channel in {"cartouche", "claude-desktop-extension"}:
+            how = "Close Wonderdraft, update the Worldmap MCP mod in Cartouche and start it again."
+        else:
+            how = (
+                "Close Wonderdraft, run `worldmap-mcp install`, which updates the "
+                "Worldmap MCP mod in Cartouche, and start Wonderdraft again."
+            )
+        return (
+            f"The Worldmap MCP mod in Wonderdraft ({bridge_version}) is older than your "
+            f"AI app's side ({installed}). {how}"
+        )
+    release = f"{PROJECT_URL}/releases/tag/v{bridge_version}"
+    how = {
+        "cartouche": (
+            "Quit the AI app, reopen Cartouche and accept its offer to install the new "
+            "Worldmap MCP program. If it is waiting for the list's check, try again later."
+        ),
+        "claude-desktop-extension": (
+            f"Download worldmap-mcp-{bridge_version}.mcpb from {release}, open it to "
+            "update the extension in Claude Desktop, then quit and reopen Claude."
+        ),
+        "uvx": ("Make sure its server command is `uvx worldmap-mcp@latest`, then restart the app."),
+        "uv-tool": "Quit the AI app, run `uv tool upgrade worldmap-mcp` and reopen the app.",
+        "pipx": "Quit the AI app, run `pipx upgrade worldmap-mcp` and reopen the app.",
+        "pip": (
+            f'Quit the AI app, run `"{sys.executable}" -m pip install --upgrade '
+            "worldmap-mcp` and reopen the app."
+        ),
+    }.get(
+        channel,
+        f"Quit the AI app, download this computer's program from {release}, replace the old "
+        "program folder with it and reopen the app.",
+    )
+    return (
+        f"Your AI app's side of Worldmap MCP ({installed}) is older than the mod in "
+        f"Wonderdraft ({bridge_version}). {how} Do not run `worldmap-mcp install` from "
+        "the older version: it would put the older mod back."
+    )
+
+
 def start_background_check() -> None:
     """Check once per process without delaying startup or any tool call."""
     global _started

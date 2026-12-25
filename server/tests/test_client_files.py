@@ -125,6 +125,25 @@ def test_register_asks_before_writing(monkeypatch, tmp_path):
     assert entry == {"command": str(launcher), "args": []}
 
 
+@pytest.mark.parametrize("chosen", [None, "relative/folder", "absolute"])
+def test_register_claude_desktop_on_linux(monkeypatch, tmp_path, chosen):
+    home, _ = _fake_home(monkeypatch, tmp_path)
+    monkeypatch.setattr(client_config.sys, "platform", "linux")
+    folder = home / ".config"
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    if chosen == "absolute":
+        folder = tmp_path / "xdg"
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(folder))
+    elif chosen:
+        monkeypatch.setenv("XDG_CONFIG_HOME", chosen)
+    launcher = _launcher(tmp_path)
+    assert cli.main(["register", "claude-desktop", "--yes", "--executable", str(launcher)]) == 0
+    target = folder / "Claude" / "claude_desktop_config.json"
+    entry = json.loads(target.read_text(encoding="utf-8"))["mcpServers"]["worldmap"]
+    assert entry == {"command": str(launcher), "args": []}
+    assert client_config.claude_registry_paths()["Claude Desktop (chat)"] == target
+
+
 def test_register_without_a_terminal_counts_as_no(monkeypatch, tmp_path, capsys):
     home, _ = _fake_home(monkeypatch, tmp_path)
     monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)

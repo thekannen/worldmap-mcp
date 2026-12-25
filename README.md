@@ -19,7 +19,7 @@ Free and unofficial ([details](#affiliation-and-legal))
 
 You need **Wonderdraft 1.1.8.2** with **[Cartouche](https://github.com/thekannen/cartouche)**,
 the mod loader for Wonderdraft, installed for it, and an AI app that runs
-local MCP servers, on the same Windows computer.
+local MCP servers, on the same Windows, Mac or Linux computer.
 
 **From Cartouche:**
 
@@ -33,7 +33,8 @@ local MCP servers, on the same Windows computer.
    starts switched off, for safety.
 4. Cartouche never starts the program. Select the mod and press **Program
    folder** in its details pane (the folder is
-   `%LOCALAPPDATA%\Cartouche\companions\worldmap-mcp`), then open the
+   `%LOCALAPPDATA%\Cartouche\companions\worldmap-mcp` on Windows and
+   `~/.local/share/cartouche/companions/worldmap-mcp` on a Mac or Linux), then open the
    `worldmap-mcp` folder inside it.
 5. Quit your AI app, then double-click the shortcut for it there: **Connect Claude Code**,
    **Connect Codex**, **Connect Claude Desktop**, **Connect Cursor** or
@@ -42,6 +43,8 @@ local MCP servers, on the same Windows computer.
    up and touch only their own entry. Claude Code, Codex and VS Code use
    that app's own add command. The Claude Desktop, Cursor and VS Code
    connections are untested in those apps. Start the app again afterwards.
+   On Linux, if double-clicking opens the file as text, run it from a
+   terminal in that folder: `./"Connect Claude Desktop.command"`.
 6. Restart Wonderdraft and your AI app, open a map and ask your assistant to
    build something.
 
@@ -49,8 +52,8 @@ local MCP servers, on the same Windows computer.
 Wonderdraft, open your map, then start your AI app and ask if it can see the
 map.
 
-To update, quit your AI app first, then update the mod in Cartouche; once the list has approved the new
-program, Cartouche asks you to install it too.
+To update, see [Updating](#updating): the mod and the program your AI app
+runs are updated separately.
 
 **Other ways** (the server alone, with uv or as a download):
 
@@ -66,6 +69,30 @@ first). `register` also takes `codex`, `claude-desktop`, `cursor` and
 something. No uv? Download the Windows program or the Claude desktop
 extension from [Releases](https://github.com/thekannen/worldmap-mcp/releases);
 see [Get started](https://knownframe.com/worldmap-mcp/docs/get-started/).
+
+## Updating
+
+Worldmap MCP has two parts, and both need updating: the mod inside
+Wonderdraft, and the program your AI app runs. Updating the mod in Cartouche
+does not update a program you installed another way.
+
+1. Quit your AI app and close Wonderdraft.
+2. **The mod:** update Worldmap MCP in Cartouche.
+3. **The program:** update it the way you installed it.
+   - **Claude desktop extension:** download the new `.mcpb` from
+     [Releases](https://github.com/thekannen/worldmap-mcp/releases/latest)
+     and open it with the Claude desktop app.
+   - **Cartouche's program:** tick **Also install the program** when Cartouche
+     offers it. If it is waiting for the list's check, close and reopen
+     Cartouche later and look for **Program available**.
+   - **uv:** run `uv tool upgrade worldmap-mcp`.
+   - **A downloaded companion ZIP:** replace the old program folder with the
+     new one.
+4. Start Wonderdraft, open a map, then start your AI app and ask it to ping
+   Worldmap MCP. `bridge_version` and `companion_version` should match.
+
+If they differ, the Worldmap MCP panel in Wonderdraft and the ping both say
+which one is older.
 
 ## What you can ask for
 

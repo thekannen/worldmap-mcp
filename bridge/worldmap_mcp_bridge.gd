@@ -1,6 +1,6 @@
 extends Node
 
-const BRIDGE_VERSION = "0.5.0"
+const BRIDGE_VERSION = "0.5.1"
 const PROTOCOL_VERSION = 2
 const HOST = "127.0.0.1"
 const DEFAULT_PORT = 8797
@@ -7808,6 +7808,12 @@ var _panel_keep = null
 var _panel_keep_label = null
 var _panel_verbose = null
 var _panel_files = null
+var _panel_update = null
+var _panel_update_help = null
+# The version the last request's sender gave; "" when it gave none, as 0.5.0
+# and older do.
+var _client_version = ""
+const UPDATE_HELP_URL = "https://github.com/thekannen/worldmap-mcp#updating"
 
 func _settings_path():
 	return _state_directory() + "/" + SETTINGS_FILE
@@ -7853,6 +7859,7 @@ func _is_edit(cmd, req):
 func _note_request(cmd, req):
 	var edit = _is_edit(cmd, req)
 	_last_request = {"cmd": cmd, "ms": OS.get_ticks_msec(), "edit": edit}
+	_client_version = _dget(req, "client_version", "")
 	if not edit:
 		return ""
 	if _paused:
@@ -7902,6 +7909,12 @@ func _build_panel():
 	_panel_status = panel.CreateNote("")
 	_panel_history = panel.CreateNote("")
 	_panel_listen = panel.CreateNote("")
+	# Shown only while the AI app's side and this mod are different versions.
+	_panel_update = panel.CreateNote("")
+	_panel_update.visible = false
+	_panel_update_help = panel.CreateButton("How to update", null)
+	_panel_update_help.connect("pressed", self, "_on_update_help")
+	_panel_update_help.visible = false
 	panel.CreateSeparator()
 
 	# AI edits: pause (this session only) and undo.
@@ -7957,6 +7970,10 @@ func _refresh_panel():
 	_panel_status.text = detail
 	_panel_listen.text = ("Listening on %s:%d" % [HOST, _listen_port]) if _listen_port >= 0 else "Not listening: see the bridge log"
 	_panel_history.text = _ai_history_text()
+	var update = "" if _last_request.empty() else _version_note(_client_version)
+	_panel_update.text = update
+	_panel_update.visible = update != ""
+	_panel_update_help.visible = update != ""
 	# The switches show the real state, however it was set.
 	if _panel_verbose.pressed != _verbose:
 		_panel_verbose.set_block_signals(true)
@@ -7966,6 +7983,41 @@ func _refresh_panel():
 		_panel_pause.set_block_signals(true)
 		_panel_pause.pressed = _paused
 		_panel_pause.set_block_signals(false)
+
+# [major, minor, patch], or null for anything else.
+func _version_numbers(text):
+	if typeof(text) != TYPE_STRING or text.length() > 32:
+		return null
+	var parts = text.split(".")
+	if parts.size() != 3:
+		return null
+	var numbers = []
+	for part in parts:
+		if not part.is_valid_integer() or int(part) < 0:
+			return null
+		numbers.append(int(part))
+	return numbers
+
+# What the panel says when the AI app's side is another version than this mod,
+# or "". A sender that gives no version is from before they were sent.
+func _version_note(client):
+	var older = "Your AI app uses an older Worldmap MCP%s than this mod (" + BRIDGE_VERSION + "). Update it there too, then restart the app."
+	if typeof(client) == TYPE_STRING and client == "":
+		return older % ""
+	var theirs = _version_numbers(client)
+	var ours = _version_numbers(BRIDGE_VERSION)
+	if theirs == null or ours == null:
+		return ""
+	for i in range(3):
+		if theirs[i] < ours[i]:
+			return older % (" (" + client + ")")
+		if theirs[i] > ours[i]:
+			return "This mod (%s) is older than the Worldmap MCP your AI app uses (%s). Update the mod in Cartouche, then restart Wonderdraft." % [BRIDGE_VERSION, client]
+	return ""
+
+func _on_update_help():
+	if OS.shell_open(UPDATE_HELP_URL) != OK:
+		_panel_say("Couldn't open a browser. See " + UPDATE_HELP_URL)
 
 func _ago(seconds):
 	if seconds < 60:

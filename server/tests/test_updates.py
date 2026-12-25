@@ -245,3 +245,33 @@ def test_cartouche_compares_paths_without_case(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTOUCHE_COMPANION_DIR", str(root).upper())
     exe = root / "worldmap-mcp" / "worldmap-mcp.exe"
     assert updates.install_channel(str(exe)) == "cartouche"
+
+
+@pytest.mark.parametrize(
+    ("channel", "step"),
+    [
+        ("claude-desktop-extension", "worldmap-mcp-0.6.0.mcpb"),
+        ("cartouche", "reopen Cartouche"),
+        ("uv-tool", "uv tool upgrade worldmap-mcp"),
+        ("uvx", "worldmap-mcp@latest"),
+        ("pipx", "pipx upgrade"),
+        ("pip", "pip install --upgrade"),
+        ("download", "replace the old program folder"),
+    ],
+)
+def test_an_older_server_is_told_to_update_itself(channel, step):
+    text = updates.mismatch("0.5.0", "0.6.0", channel)
+    assert step in text and "(0.5.0) is older than the mod" in text
+    assert "Do not run `worldmap-mcp install`" in text
+
+
+def test_an_older_mod_is_updated_the_way_the_server_came():
+    for channel in ("claude-desktop-extension", "cartouche"):
+        text = updates.mismatch("0.6.0", "0.5.0", channel)
+        assert "mod in Cartouche" in text and "install`" not in text
+    assert "worldmap-mcp install" in updates.mismatch("0.6.0", "0.5.0", "uv-tool")
+
+
+def test_no_mismatch_for_the_same_or_an_unknown_version():
+    for other in ("0.5.0", None, "", "nonsense", 5):
+        assert updates.mismatch("0.5.0", other) is None

@@ -694,7 +694,7 @@ def test_write_shortcuts_run_the_companion_beside_them(tmp_path):
 def test_write_shortcuts_on_macos_are_executable_command_files(tmp_path):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    release.write_shortcuts(bundle, windows=False, system="darwin")
+    release.write_shortcuts(bundle, windows=False)
     names = sorted(p.name for p in bundle.iterdir())
     assert names == sorted(f"{name}.command" for name in release.SHORTCUTS)
     text = (bundle / "Connect Claude Code.command").read_bytes()
@@ -705,29 +705,18 @@ def test_write_shortcuts_on_macos_are_executable_command_files(tmp_path):
         assert all(os.access(bundle / name, os.X_OK) for name in names)
 
 
-def test_linux_shortcuts_leave_out_claude_desktop(tmp_path):
-    # register claude-desktop refuses on Linux, so no shortcut offers it.
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
-    release.write_shortcuts(bundle, windows=False, system="linux")
-    names = sorted(p.name for p in bundle.iterdir())
-    expected = [n for n in release.SHORTCUTS if n != "Connect Claude Desktop"]
-    assert names == sorted(f"{name}.command" for name in expected)
-    assert release.shortcuts("linux") == {n: release.SHORTCUTS[n] for n in expected}
-    assert release.shortcuts("darwin") == release.SHORTCUTS
-
-
 @pytest.mark.skipif(os.name == "nt", reason="executable bits need a POSIX file system")
-def test_check_posix_bundle_on_linux_needs_no_claude_desktop_shortcut(tmp_path):
+def test_check_posix_bundle_needs_every_shortcut(tmp_path):
     bundle = tmp_path / release.COMPANION
     bundle.mkdir()
     program = bundle / release.COMPANION
     program.write_bytes(b"program")
     program.chmod(0o755)
-    release.write_shortcuts(bundle, windows=False, system="linux")
-    release.check_posix_bundle(bundle, system="linux")
+    release.write_shortcuts(bundle, windows=False)
+    release.check_posix_bundle(bundle)
+    (bundle / "Connect Claude Desktop.command").unlink()
     with pytest.raises(ValueError, match="Connect Claude Desktop"):
-        release.check_posix_bundle(bundle, system="darwin")
+        release.check_posix_bundle(bundle)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the shortcut is a POSIX shell script")

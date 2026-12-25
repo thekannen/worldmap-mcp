@@ -277,46 +277,21 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           test "$GH_REPO" = "thekannen/worldmap-mcp"
+          # One line per paragraph: a release page shows every line break.
           cp notes/summary.md notes.md
           cat >> notes.md <<'NOTES'
 
           ## Install or update
 
-          You need your own copy of Wonderdraft 1.1.8.2 on Windows or a Mac,
-          with
-          [Cartouche](https://github.com/thekannen/cartouche), the mod loader
-          for Wonderdraft. Easiest: in Cartouche, install the Worldmap MCP mod
-          from this release's `mod.json` link and tick **Also install the
-          program** (once the community list has approved it); Cartouche
-          picks the build for your computer. In the program folder, quit your
-          AI app, run its shortcut (**Connect Claude Code**,
-          **Connect Codex**, **Connect Claude Desktop**, **Connect Cursor** or
-          **Connect VS Code**), then start the app. To update, quit your AI
-          app first, then update the mod in Cartouche. Or pick another way to
-          connect:
+          You need your own copy of Wonderdraft 1.1.8.2 on Windows, a Mac or 64-bit Linux, with [Cartouche](https://github.com/thekannen/cartouche), the mod loader for Wonderdraft. Easiest: in Cartouche, install the Worldmap MCP mod from this release's `mod.json` link and tick **Also install the program** (once the community list has approved it); Cartouche picks the build for your computer. In the program folder, quit your AI app, run its shortcut (**Connect Claude Code**, **Connect Codex**, **Connect Claude Desktop**, **Connect Cursor** or **Connect VS Code**), then start the app. To update, quit your AI app first, then update the mod in Cartouche. Or pick another way to connect:
 
-          - **With uv:** `uv tool install worldmap-mcp` (on PyPI shortly after
-            this release), then `worldmap-mcp install` with Wonderdraft closed,
-            and `worldmap-mcp register claude-code` (or `codex`).
-          - **Without Python:** unpack `worldmap-mcp-companion-<version>-windows-x64.zip`
-            (on a Mac, `worldmap-mcp-companion-<version>-macos-arm64.zip`
-            for Apple silicon or `-macos-x64.zip` for Intel; on Linux,
-            `-linux-x64.zip`)
-            where you keep programs, then run **Install the bridge** and
-            **Connect Claude Code** (or **Connect Codex**) in its folder.
-          - **Claude desktop app on Windows:** open `worldmap-mcp-<version>.mcpb`, then
-            install the mod with Cartouche's **Install Mod...** from
-            `worldmap-mcp-<version>.zip` or this release's `mod.json` link.
+          - **With uv:** `uv tool install worldmap-mcp` (on PyPI shortly after this release), then `worldmap-mcp install` with Wonderdraft closed, and `worldmap-mcp register claude-code` (or `codex`).
+          - **Without Python:** unpack `worldmap-mcp-companion-<version>-windows-x64.zip` (on a Mac, `worldmap-mcp-companion-<version>-macos-arm64.zip` for Apple silicon or `-macos-x64.zip` for Intel; on Linux, `-linux-x64.zip`) where you keep programs, then run **Install the bridge** and **Connect Claude Code** (or **Connect Codex**) in its folder.
+          - **Claude desktop app on Windows:** open `worldmap-mcp-<version>.mcpb`, then install the mod with Cartouche's **Install Mod...** from `worldmap-mcp-<version>.zip` or this release's `mod.json` link.
 
-          `INSTALL.txt` in the companion has the details. See
-          [CHANGELOG.md](https://github.com/thekannen/worldmap-mcp/blob/main/CHANGELOG.md)
-          for what changed.
+          `INSTALL.txt` in the companion has the details. See [CHANGELOG.md](https://github.com/thekannen/worldmap-mcp/blob/main/CHANGELOG.md) for what changed.
 
-          SHA256SUMS covers every download. The Windows companion, in its ZIP
-          and in the `.mcpb`, is unsigned; its launcher is the same file in
-          every release. The Mac companion is ad-hoc signed, not notarized:
-          install it through Cartouche. Worldmap MCP is unofficial and free, and includes no
-          Wonderdraft software or art.
+          SHA256SUMS covers every download. The Windows companion, in its ZIP and in the `.mcpb`, is unsigned; its launcher is the same file in every release. The Mac companion is ad-hoc signed, not notarized: install it through Cartouche. Worldmap MCP is unofficial and free, and includes no Wonderdraft software or art.
           NOTES
           gh release create "$RELEASE_TAG" release/* --repo "$GH_REPO" --verify-tag --draft --title "$RELEASE_TAG" --notes-file notes.md
 
